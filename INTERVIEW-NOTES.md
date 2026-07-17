@@ -304,6 +304,23 @@ want to prototype before committing a team to Business. Alternatively, extend
 the Business trial period specifically for developers building integrations,
 or offer a free "developer workspace" through the Creator dashboard.
 
+**Open question — programmatic test workspaces (`ntn workspaces create
+--sandbox`?):** Today the only way to get a test environment is manually
+spinning up trial accounts and tracking them by hand (we ended up needing a
+tracker for our own trials — telling in itself). The proven shape exists
+elsewhere: Shopify partners create dev stores programmatically, Stripe bakes
+test mode into the API, HubSpot hands out full test portals. The CLI is the
+natural home: `ntn workspaces create --sandbox` → ephemeral, auto-expiring
+workspace with Workers + Agents enabled and play credits; `ntn workspaces
+destroy` to tear down. The sharpest argument isn't cost — it's that
+**multi-user flows are currently untestable**: DevQuest's persona system is
+inherently multi-user, and verifying that user B doesn't see user A's guide
+requires a second human with a second paid seat. A sandbox with N fake seat
+users would solve multi-user testing, the credits cliff (#15), and demo
+staging with one primitive. The platform's newest features are collaborative
+and agentic; its testing story is single-user and metered. Worth asking the
+panel: is anything like this on the roadmap?
+
 ### 15. No sandbox/testing tier for Custom Agents — credits gate all testing
 
 **Problem:** When workspace AI credits run out, ALL Custom Agents pause. There
