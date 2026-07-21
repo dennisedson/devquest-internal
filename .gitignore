@@ -11,6 +11,9 @@ installer/.next/
 installer/node_modules/
 installer/next-env.d.ts
 
+# Local accounts/credentials reference — never commit
+ACCOUNTS.md
+
 # Temp / macOS noise
 *.tmp
 .smbdelete*

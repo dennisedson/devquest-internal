@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm install *)",
+      "WebSearch",
+      "WebFetch(domain:developers.notion.com)",
+      "Bash(npm run *)",
+      "Bash(node --check ../scripts/devquest-setup.mjs)",
+      "Bash(sed -i '' 's/getRedis\\(\\)/getKv\\(\\)/g' lib/store.ts)",
+      "Bash(sed -i '' 's/import { getInstall, getRedis } from \"@\\\\/lib\\\\/store\";/import { getInstall } from \"@\\\\/lib\\\\/store\";\\\\nimport { getKv } from \"@\\\\/lib\\\\/kv\";/; s/const redis = getRedis\\(\\);/const redis = getKv\\(\\);/' app/api/kb/route.ts)",
+      "Bash(git add *)",
+      "Bash(git commit -m ' *)",
+      "Bash(git push *)",
+      "Bash(node --check scripts/devquest-setup.mjs)",
+      "Bash(GIT_OPTIONAL_HOOKS=0 git -c core.hooksPath=/dev/null merge main --no-edit)",
+      "Bash(git clean *)"
+    ]
+  }
+}

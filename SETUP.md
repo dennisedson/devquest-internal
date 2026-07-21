@@ -1,5 +1,18 @@
 # DevQuest — Setup Guide
 
+## Two roles in this guide
+
+| Role | Who | Notion workspace |
+|---|---|---|
+| **App host** | Deploys the Worker, owns the central KB, runs the Vercel installer app | **Master workspace** — your workspace; produces the central docs KB |
+| **Customer installer** | Installs DevQuest into their own workspace via the OAuth flow | **Customer workspace** — a separate workspace; must differ from master |
+
+> **Warning:** Installing into the master workspace corrupts the producer Worker's env (its sync would then consume its own feed and the KB silently freezes) and creates duplicate-titled databases that break discovery everywhere.
+
+Each section and step below is labeled **[App host]** or **[Customer installer]** so it's clear who performs it.
+
+---
+
 ## What you get after install
 
 | Component | Created by | When |
@@ -14,7 +27,7 @@
 
 ## Fresh workspace checklist (e.g. new trial account)
 
-Everything is code or config — nothing from an old workspace needs migrating.
+**[App host]** — Everything is code or config — nothing from an old workspace needs migrating.
 
 1. New account → Business trial → Settings → Features → **Workers** → activate
 2. `ntn logout && ntn login` (auth against the NEW workspace)
@@ -35,7 +48,7 @@ Everything is code or config — nothing from an old workspace needs migrating.
 8. **Share the parent page with the worker's connection** (••• → Connections)
    so tools can see manually created pages — this caused the Platform Team
    miss last time
-9. Create the Custom Agent: paste `src/system-prompt.md`, attach all tools
+9. **[App host]** Create the Custom Agent: paste `src/system-prompt.md`, attach all tools
    except `setup_devquest`/`whoami`, auto-approve the write tools
 10. Smoke test: `ntn workers exec read_team_context --local -d '{"team":"platform"}'`
     → expect found=true, then run one live agent conversation
@@ -49,28 +62,35 @@ spend agent credits only on final rehearsals and the recording.
 
 ### 1. Prerequisites
 
-- Notion **Business or Enterprise plan** — Workers are not available on Free
-  or Plus. During beta (until August 11, 2026), Workers are free on Business+.
-  After that, they consume Notion credits (~$0.0023 per run).
+**[App host]**
 - Node.js 18+
 - Notion CLI: `curl -fsSL https://ntn.dev | bash`
+- Notion **Business or Enterprise plan** for the master workspace — Workers are not available on Free or Plus. During beta (until August 11, 2026), Workers are free on Business+. After that, they consume Notion credits (~$0.0023 per run).
 - Workspace admin must enable Workers in Settings → Workers (off by default)
 
-### 2. Deploy
+**[Customer installer]**
+- Notion **Business or Enterprise plan** — required to deploy the Worker into their workspace (phases 4–6 of the install flow).
+- No CLI or code required — the installer handles deployment via the `npx` command shown on the success page.
+
+### 2. Deploy the Worker to the master workspace
+
+**[App host only]** — Customers do not run this step. The OAuth installer handles Worker deployment for customers.
 
 ```bash
 git clone <repo-url> && cd notionDocsChooseYourOwnAdventure
 npm install
-ntn login
+ntn login   # log into the MASTER workspace
 npm run check && ntn workers deploy
 ```
 
 The first deploy creates the Worker and starts the `docs_index` sync. Within
-minutes, a **DevQuest Docs Knowledge Base** database appears in the workspace
+minutes, a **DevQuest Docs Knowledge Base** database appears in the master workspace
 with ~160 Notion developer docs, classified by category, difficulty, and
-persona tags.
+persona tags. This is the central KB that customers' Workers will pull from.
 
 ### 3. Create the Custom Agent
+
+**[Customer installer]** — Each customer creates this in their own workspace after the OAuth install flow completes (see E2E-TEST.md Phase 5). The app host may also create one in the master workspace for testing.
 
 This step is manual — the Workers SDK does not yet support bundling agent
 configuration with a deployment (see INTERVIEW-NOTES.md).
@@ -99,6 +119,8 @@ configuration with a deployment (see INTERVIEW-NOTES.md).
 
 ### 4. (Optional) Company context
 
+**[Customer installer]** — Configured in the customer's workspace, not the master workspace.
+
 Create a Notion page titled exactly **"DevQuest Company Config"** with content
 like:
 
@@ -120,6 +142,8 @@ base sources.
 
 ### 5. Test
 
+**[Customer installer]** — Run this in the customer workspace after the agent is set up.
+
 Open the DevQuest agent and say something like:
 
 > "Hey, I want to build an internal dashboard in Python"
@@ -134,7 +158,7 @@ The agent should:
 
 ## For returning developers
 
-Start a new conversation. The agent calls `find_persona` with your name,
+**[Customer installer]** — Start a new conversation. The agent calls `find_persona` with your name,
 finds your existing record, and picks up where you left off. If you've
 checked off docs on your guide page, it notices and adapts.
 
@@ -142,7 +166,7 @@ checked off docs on your guide page, it notices and adapts.
 
 ## Adding external doc sources
 
-The agent handles this conversationally. Say something like:
+**[Customer installer]** — The agent handles this conversationally in the customer workspace. Say something like:
 
 > "We also use Stripe — can you add their docs?"
 
@@ -159,6 +183,8 @@ Source type is auto-detected from the URL.
 ---
 
 ## Useful CLI commands
+
+**[App host]** — Run these in the master workspace.
 
 ```bash
 # Deploy

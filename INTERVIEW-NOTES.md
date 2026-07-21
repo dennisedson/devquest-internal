@@ -373,6 +373,30 @@ bring-your-own-key model via the External Agents API once it ships.
 - **15 platform findings** documented with impact + proposed fixes
 - Full CLI E2E suite passes end to end (`simulate/smoke.sh`, 11 steps)
 
+## Alignment with the platform's own philosophy (keynote check)
+
+The Dev Day keynote's three pillars map directly onto the submission:
+
+- **"Sync any data"** — two syncs (docs_index daily with pagination + persisted
+  state, insights_digest weekly with `pageContentMarkdown`), using the exact
+  primitives the keynote highlights (managed databases, schedules, replace vs
+  incremental modes).
+- **"Build any tool"** — 13 tools; and the keynote's core argument for tools
+  ("workflows go from *the agent will probably do the right thing* to an
+  absolute guarantee… stop wasting thinking tokens between deterministic
+  steps") is precisely DevQuest's founding principle, tools for state / AI
+  for reasoning. Quote it back to them.
+- **"Orchestrate any agent"** — waitlisted (External Agents API); documented
+  as the long-term fix for the identity gap (#2) and the credits cliff (#15).
+- **Built the way the platform intends:** the keynote shows coding agents
+  writing workers via the CLI; DevQuest was built exactly that way, and the
+  zero-credit simulator drives the whole product through `ntn workers exec`.
+
+Rubric mapping: Novelty = the platform onboarding itself + docs-comprehension
+analytics. Usefulness = serves the exact developer community being addressed,
+plus TRY-IT.md so viewers learn the tools. Clarity = the video's teaching beat
+names every primitive and mirrors the canonical scaffold → build → deploy flow.
+
 ## Key design decisions worth discussing
 
 1. **Tools for state, AI for reasoning** — All tools are deterministic. The

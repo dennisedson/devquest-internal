@@ -1,8 +1,13 @@
-# DevQuest — Demo Video Script (v2: the onboarding story)
+# DevQuest — Demo Video Script (v3: onboarding story + teach-along)
 
-Target: **4:45–5:15**. Three acts: **I onboarded myself → then a team → then
-discovered the goldmine.** Under-the-hood cuts are woven in to showcase the
-engineering — the video's real job is getting Dennis hired.
+Target: **4:20–4:45. HARD CAP 5:00** (the prompt says "<5 min").
+
+Three acts: **I onboarded myself → then a team → then discovered the
+goldmine.** The under-the-hood beats are TEACHING beats — rubric criterion 3
+is "could someone unfamiliar with the tool follow along and use your guidance
+to try it themselves." Name the primitives, show the canonical flow
+(scaffold → build → deploy), and end pointing at TRY-IT.md so "try it
+yourself" is literal.
 
 Spoken lines in quotes; screen directions in brackets. Optional beats marked
 CUT-IF-LONG.
@@ -61,22 +66,28 @@ automation in Python"**
 > and runnable starter code in my language. This exact page is how I
 > actually learned this platform."
 
-### 1:15–1:50 — Under the hood #1: it's one Worker
+### 1:15–1:55 — Under the hood #1: it's one Worker (the teaching beat)
 
 [Cut to editor: src/index.ts header. Then terminal.]
 
-> "Under the hood, this is one Notion Worker. A daily **sync** pulls Notion's
-> entire docs index into a managed database — parsed, categorized, tagged by
-> difficulty. Thirteen deterministic **tools** store persona fields, rank
-> docs, and write guide pages. Deploying all of it is one command."
+> "Here's everything you'd need to build this yourself. It's one Notion
+> **Worker** — a TypeScript program Notion hosts for you. You scaffold it
+> with `ntn workers new`, and it has two kinds of capabilities. A **sync**
+> pulls Notion's docs index into a managed database every day — you write a
+> function that returns rows; Notion handles scheduling, rate limits, and
+> the database itself. And **tools** — plain TypeScript functions with typed
+> inputs that your Custom Agent can call: store a persona field, rank docs,
+> write a guide page. Deploying all of it is one command."
 
 [`ntn workers deploy` — show it complete in seconds.]
 
 [Flash src/system-prompt.md.]
 
-> "And here's the part I love: there is no decision tree in the code. The
-> entire branching logic is thirteen rules of plain English in the agent's
-> system prompt. Tools for state, AI for reasoning."
+> "And the part I love: there's no decision tree in the code. The branching
+> logic is thirteen rules of plain English in the agent's instructions.
+> Notion's own team describes tools as taking workflows from 'the agent will
+> probably do the right thing' to a guarantee — that's exactly the split
+> here. Tools for state, AI for reasoning."
 
 ### 1:50–2:25 — First success (Act 1 climax)
 
@@ -138,11 +149,12 @@ public-integration guide side by side.]
 > It turned into a system for onboarding teams, and a feedback engine for
 > the people who write the docs. One Worker, thirteen tools, thirteen rules
 > of English, built in a week on a platform that launched two months ago.
-> Along the way I filed fifteen platform findings with proposed fixes —
-> because the fastest way to learn where a platform needs advocacy... is to
-> build at its edge. That's the job. I'd love to do it."
+> And if you want to build your own: the repo has a fifteen-minute guide —
+> `ntn workers new` and you're where I started. DevQuest onboarded me;
+> the repo can onboard you. That's the job, really — and I'd love to do it."
 
-[End card: DevQuest — repo/contact.]
+[End card: DevQuest — repo URL prominently + "TRY-IT.md — build your own
+worker in 15 minutes" + contact.]
 
 ---
 
@@ -150,17 +162,19 @@ public-integration guide side by side.]
 
 | Beat | Time | Running |
 |---|---|---|
-| Hook: origin story | 0:35 | 0:35 |
-| Self-onboarding demo | 0:40 | 1:15 |
-| Under the hood #1 (Worker/sync/tools/prompt) | 0:35 | 1:50 |
-| First success | 0:35 | 2:25 |
-| Team buckets + contrast | 0:45 | 3:10 |
-| Under the hood #2 (pluggable sources) | 0:20 | 3:30 |
-| Insights flywheel | 0:45 | 4:15 |
-| Close | 0:35 | 4:50 |
+| Hook: origin story | 0:30 | 0:30 |
+| Self-onboarding demo | 0:40 | 1:10 |
+| Under the hood #1 — the teaching beat | 0:40 | 1:50 |
+| First success | 0:30 | 2:20 |
+| Team buckets + contrast | 0:40 | 3:00 |
+| Under the hood #2 (pluggable sources) | 0:20 | 3:20 |
+| Insights flywheel | 0:40 | 4:00 |
+| Close + try-it-yourself | 0:35 | 4:35 |
 
-Over 5:15? Cut under-the-hood #2 first, then tighten the hook. Never cut
-first-success, the contrast, or the insights beat — they carry the three acts.
+**HARD CAP 5:00 — the prompt says "<5 min."** Over 4:45 in rehearsal? Cut
+under-the-hood #2 first, then tighten the hook. Never cut the teaching beat,
+first-success, the contrast, or the insights beat — the teaching beat IS
+rubric criterion 3; the others carry the three acts.
 
 ## Recording notes
 
