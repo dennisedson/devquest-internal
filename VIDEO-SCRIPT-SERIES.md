@@ -88,40 +88,44 @@ guide page shot.]
 
 [Editor: a minimal worker. Keep it to ~20 lines on screen.]
 
-> "A Worker is a small TypeScript program that Notion hosts and runs — no
-> server, no cron, no infra. You register **capabilities** on it. Today's
-> capability is a **sync**: you write one function that fetches data and
-> returns rows; Notion creates the database, owns the schema, schedules the
-> runs, and tracks pagination state between them. My function fetches
-> Notion's own docs index — a file called llms.txt — parses each entry, and
-> classifies it: category, difficulty, and who it's relevant for. That
-> classification is what episode two turns into personalized reading paths."
+> "For the app to work, I need to grab all the docs and categorize them.
+> This is where Notion's **Workers** shine. A worker is simple but powerful:
+> a small TypeScript function you add capabilities to and push to Notion,
+> and they host and run it. You write the functionality; they do all the
+> boring work. Ours is a **sync** — my function fetches data and returns
+> rows, and Notion creates the database, owns the schema, schedules the
+> runs, and tracks pagination between them. It pulls Notion's own docs
+> index, parses each entry, and tags it with a category, a difficulty, and
+> who it's for. Let's spin it up."
 
 ### 2:10–3:05 — The Build: scaffold → build → deploy
 
 [Terminal, real commands, real output.]
 
-> "Here's the whole lifecycle. `ntn workers new` scaffolds the project."
+> "`ntn workers new` scaffolds the project."
 
 [`ntn workers new` → show the generated files briefly.]
 
-> "I write the sync — honestly, my coding agent wrote the first draft; the
-> CLI ships skills for exactly that, and the platform assumes agent-written
-> code. Then one command ships it."
+> "My coding agent wrote the first draft — the CLI ships skills for exactly
+> that, and the platform assumes agent-written code. Then one command ships
+> it."
 
 [`ntn workers deploy` → then `ntn workers sync trigger docs_index` →
 `ntn workers sync status` showing healthy + the database link.]
 
 > "Deployed, triggered, healthy — and there's my database link. No YAML, no
-> scheduler, no server. This is the part that surprised me most: the
-> distance from 'empty directory' to 'production sync' is about four
-> commands."
+> scheduler, no server. That's it. Seriously."
 
 [Open the database in Notion: 160 rows, categories, difficulties.]
 
-> "A hundred and sixty docs, classified, refreshing daily. When Notion ships
-> new docs — and they did, twice, while I was building this — the database
-> just picks them up."
+> "All the Notion docs, classified, refreshing daily. When Notion ships new
+> docs — and they did, twice, while I was building this — the database just
+> picks them up."
+
+<!-- Honesty check before recording: if you hand-wrote the sync, swap the
+     coding-agent line to "I wrote this one by hand, but the CLI ships skills
+     so your coding agent can." Same message, stays true. -->
+
 
 ### 3:05–3:45 — One tool, to close the loop
 
