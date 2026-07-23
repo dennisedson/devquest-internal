@@ -1,0 +1,189 @@
+# Option B — "Onboarding Myself" (series pilot)
+
+The submission video framed as **Episode 1 of a serialized build log**. The
+series bible below is part of the pitch: it shows the panel a DevRel content
+program, not just a demo. Episode 1 goes narrow and deep on the platform's
+newest surface — **Workers, syncs, and the ntn CLI** — and the season map
+carries the breadth.
+
+Why this framing works for the rubric:
+- **Novelty:** the submission isn't a demo, it's a pilot — with a season the
+  panel can greenlight. The candidate is already doing the job.
+- **Usefulness:** each episode teaches one primitive deeply; episode 1 is the
+  tutorial for the exact features announced at Dev Day.
+- **Clarity:** narrow scope = real teaching depth. One primitive, fully
+  explained, with TRY-IT.md as homework.
+
+---
+
+## Series bible
+
+**Title:** *Onboarding Myself* (working title — alt: *DevQuest Build Log*)
+
+**Premise:** "I'm learning Notion's brand-new developer platform by building
+the tool that teaches it — and filming everything, including the parts that
+break." Authentic build log, one platform primitive per episode, honest about
+friction (each episode files real platform feedback).
+
+**Format conventions (every episode):**
+- **< 5 minutes.** Cold-open hook → "The Primitive" (teach one concept) →
+  "The Build" (real code, real deploy) → "Gotcha of the Week" (one finding
+  from INTERVIEW-NOTES, with the workaround) → "Try It" close (repo +
+  TRY-IT.md + what's next episode).
+- Real terminal, real workspace, no mockups. Jump-cut waits, name the latency.
+- Spoken numbers verified against the repo before each recording.
+
+**Season map** (each episode ships with the matching code in the repo):
+
+| Ep | Title | Platform surface | Repo features |
+|---|---|---|---|
+| **1** | "Sync the docs" — **the submission** | Workers, syncs, managed DBs, ntn CLI | docs_index, docsKb |
+| 2 | "Thirteen rules, no decision tree" | Custom Agents + worker tools | persona tools, system prompt |
+| 3 | "The living guide" | Blocks API, pages from tools | guide-page tools |
+| 4 | "It knows where you work" | Reading workspace content | company/team context |
+| 5 | "Any docs, not just Notion's" | Pacers, multi-source syncs, parsers | doc sources, OpenAPI/sitemap |
+| 6 | "The goldmine" | Weekly syncs, pageContentMarkdown | insights digest |
+| 7 | "Testing agents for free" | exec --local, CLI-as-agent-surface | simulator, smoke suite |
+| 8 | "Fifteen things I'd tell the Workers team" | — | INTERVIEW-NOTES |
+
+Episode 8 is the advocacy finale — the season's collected findings, each with
+a proposed fix. (For the panel: this is the series a founding developer
+advocate would actually run.)
+
+---
+
+## Episode 1 script — "Sync the docs"
+
+Target: **4:15–4:40. HARD CAP 5:00.**
+
+### 0:00–0:30 — Cold open
+
+[developers.notion.com, slow scroll. Cut to face/VO.]
+
+> "I'm interviewing to be Notion's first developer advocate, which means
+> learning a developer platform that launched eight weeks ago. The docs are
+> good — but there are a hundred and sixty pages, and day one, I didn't know
+> which forty were mine. So I'm doing what any developer would do: building
+> a tool instead. This series is me learning the platform by building on it
+> — and this episode is about its newest primitive: **Workers**."
+
+### 0:30–0:50 — What we're building (series stakes)
+
+[Fast montage: persona DB filling, a guide page, the insights digest — 3
+shots, 2 seconds each.]
+
+> "Over this series, that tool — DevQuest — grows into adaptive onboarding
+> with living guide pages and analytics for docs teams. But everything
+> starts with one problem: getting all one hundred and sixty docs pages
+> into a Notion database, kept fresh, forever. That's a job for a sync."
+
+### 0:50–1:50 — The Primitive: Workers and syncs
+
+[Editor: a minimal worker. Keep it to ~20 lines on screen.]
+
+> "A Worker is a small TypeScript program that Notion hosts and runs — no
+> server, no cron, no infra. You register **capabilities** on it. Today's
+> capability is a **sync**: you write one function that fetches data and
+> returns rows; Notion creates the database, owns the schema, schedules the
+> runs, and tracks pagination state between them. My function fetches
+> Notion's own docs index — a file called llms.txt — parses each entry, and
+> classifies it: category, difficulty, and who it's relevant for. That
+> classification is what episode two turns into personalized reading paths."
+
+### 1:50–2:50 — The Build: scaffold → build → deploy
+
+[Terminal, real commands, real output.]
+
+> "Here's the whole lifecycle. `ntn workers new` scaffolds the project."
+
+[`ntn workers new` → show the generated files briefly.]
+
+> "I write the sync — honestly, my coding agent wrote the first draft; the
+> CLI ships skills for exactly that, and the platform assumes agent-written
+> code. Then one command ships it."
+
+[`ntn workers deploy` → then `ntn workers sync trigger docs_index` →
+`ntn workers sync status` showing healthy + the database link.]
+
+> "Deployed, triggered, healthy — and there's my database link. No YAML, no
+> scheduler, no server. This is the part that surprised me most: the
+> distance from 'empty directory' to 'production sync' is about four
+> commands."
+
+[Open the database in Notion: 160 rows, categories, difficulties.]
+
+> "A hundred and sixty docs, classified, refreshing daily. When Notion ships
+> new docs — and they did, twice, while I was building this — the database
+> just picks them up."
+
+### 2:50–3:30 — One tool, to close the loop
+
+[Editor: the query_docs tool signature (~10 lines). Then Notion agent chat.]
+
+> "Syncs get data in; **tools** let agents act on it. A tool is a typed
+> TypeScript function your Custom Agent can call — the types document it for
+> the agent and validate every input. This one ranks the synced docs for a
+> developer's profile. Attach the worker to an agent, and now a conversation
+> can do this—"
+
+[Agent chat: "I'm new to the API, Python, building an automation" → ranked,
+beginner-appropriate doc list appears.]
+
+> "Deterministic ranking, conversational delivery. Notion's team frames
+> tools as taking workflows from 'the agent will probably do the right
+> thing' to a guarantee — that split is the whole architecture of this
+> series."
+
+### 3:30–3:55 — Gotcha of the Week
+
+[Terminal: the InvalidToolOutputError, briefly.]
+
+> "Every episode I'll share one real gotcha. This week: tool output schemas
+> are enforced strictly — add a field to your return value without updating
+> the schema, and the whole call 400s. Fair contract, brutal failure mode
+> for an additive change. Filed, with a proposed fix — warn-and-strip mode —
+> along with fourteen other findings you'll hear about this season."
+
+### 3:55–4:30 — Try It + next time
+
+[End card assembling: repo URL, TRY-IT.md, episode 2 title.]
+
+> "Everything's in the repo, including a fifteen-minute guide to building
+> your own first sync and tool — `ntn workers new` and you're where I
+> started. Next episode: how thirteen rules of plain English replaced every
+> decision tree I would have written — Custom Agents, and the persona system.
+> I built DevQuest to onboard myself to this platform. It's working. See you
+> in episode two."
+
+### Timing budget
+
+| Beat | Time | Running |
+|---|---|---|
+| Cold open | 0:30 | 0:30 |
+| Series stakes montage | 0:20 | 0:50 |
+| The Primitive | 1:00 | 1:50 |
+| The Build | 1:00 | 2:50 |
+| One tool | 0:40 | 3:30 |
+| Gotcha of the Week | 0:25 | 3:55 |
+| Try It + tease | 0:35 | 4:30 |
+
+Over 4:45 in rehearsal? Trim the montage, then the gotcha. Never trim The
+Primitive or The Build — they are the episode.
+
+---
+
+## Choosing between Option A and Option B
+
+**Option A** (`VIDEO-SCRIPT.md`, three-act story): breadth — the panel sees
+the full product vision including the insights flywheel in one sitting.
+Strongest if you think the panel will only ever watch this one video.
+
+**Option B** (this file): depth + program thinking — the panel sees a DevRel
+content strategy and a genuinely followable Workers tutorial, with the
+product breadth carried by the season map and a 20-second montage. Strongest
+on rubric criterion 3, and it positions the interview itself as "episode 2":
+they'll want to hear the rest of the season.
+
+Both end at TRY-IT.md; both stay under 5:00; both use only footage the
+current build can produce. Decide after rehearsing each once — the one you
+can deliver naturally is the right one.
