@@ -56,28 +56,35 @@ advocate would actually run.)
 
 Target: **4:15–4:40. HARD CAP 5:00.**
 
-### 0:00–0:30 — Cold open
+### 0:00–1:20 — Cold open (Dennis's intro)
 
-[developers.notion.com, slow scroll. Cut to face/VO.]
+[developers.notion.com, slow scroll during the docs lines. Cut to the
+choose-your-own-adventure beat with a montage flash: persona DB filling, a
+guide page, the insights digest — the "grows with them" line lands over the
+guide page shot.]
 
-> "I'm interviewing to be Notion's first developer advocate, which means
-> learning a developer platform that launched eight weeks ago. The docs are
-> good — but there are a hundred and sixty pages, and day one, I didn't know
-> which forty were mine. So I'm doing what any developer would do: building
-> a tool instead. This series is me learning the platform by building on it
-> — and this episode is about its newest primitive: **Workers**."
+> "Okay — I did the most stereotypical developer thing possible. I built a
+> tool… to learn a tool. Tell me you can't relate. I wanted to learn
+> Notion's new developer platform, so I went to the docs. And the docs are
+> good — there's even an AI chat, which is great when you have a specific
+> problem to solve. But I didn't have a specific problem yet. I didn't know
+> where to start. The getting-started guide is one-size-fits-all, and I
+> wanted something fitted to me. Which reminded me of those old
+> choose-your-own-adventure books — what if the docs worked like that?
+> What if I built it — and used building it to learn the platform? So I did.
+>
+> And somewhere mid-build, it hit me: this is what developer onboarding
+> needs, and Notion is the perfect place for it. Your company writes
+> instructions once — company-wide, then per team, each with its own stack
+> and goals. A new engineer asks a custom agent 'how do I start?' and gets
+> a guided path that ends in a working build — and grows as they grow.
+> Engineer teed up, manager tracking progress, all inside Notion.
+>
+> I'm going to show you how I built my Notion app *with* Notion. It's too
+> much for one video — so this is a series, one tool from the platform's
+> toolbox per episode. And we start at the beginning: the CLI, and Workers."
 
-### 0:30–0:50 — What we're building (series stakes)
-
-[Fast montage: persona DB filling, a guide page, the insights digest — 3
-shots, 2 seconds each.]
-
-> "Over this series, that tool — DevQuest — grows into adaptive onboarding
-> with living guide pages and analytics for docs teams. But everything
-> starts with one problem: getting all one hundred and sixty docs pages
-> into a Notion database, kept fresh, forever. That's a job for a sync."
-
-### 0:50–1:50 — The Primitive: Workers and syncs
+### 1:20–2:10 — The Primitive: Workers and syncs
 
 [Editor: a minimal worker. Keep it to ~20 lines on screen.]
 
@@ -90,7 +97,7 @@ shots, 2 seconds each.]
 > classifies it: category, difficulty, and who it's relevant for. That
 > classification is what episode two turns into personalized reading paths."
 
-### 1:50–2:50 — The Build: scaffold → build → deploy
+### 2:10–3:05 — The Build: scaffold → build → deploy
 
 [Terminal, real commands, real output.]
 
@@ -116,7 +123,7 @@ shots, 2 seconds each.]
 > new docs — and they did, twice, while I was building this — the database
 > just picks them up."
 
-### 2:50–3:30 — One tool, to close the loop
+### 3:05–3:45 — One tool, to close the loop
 
 [Editor: the query_docs tool signature (~10 lines). Then Notion agent chat.]
 
@@ -134,17 +141,16 @@ beginner-appropriate doc list appears.]
 > thing' to a guarantee — that split is the whole architecture of this
 > series."
 
-### 3:30–3:55 — Gotcha of the Week
+### 3:45–4:05 — Gotcha of the Week (tightened)
 
 [Terminal: the InvalidToolOutputError, briefly.]
 
-> "Every episode I'll share one real gotcha. This week: tool output schemas
-> are enforced strictly — add a field to your return value without updating
-> the schema, and the whole call 400s. Fair contract, brutal failure mode
-> for an additive change. Filed, with a proposed fix — warn-and-strip mode —
-> along with fourteen other findings you'll hear about this season."
+> "Every episode, one real gotcha. This week: tool output schemas are
+> enforced strictly — add a field to your return without updating the
+> schema, and the whole call 400s. Fair contract, brutal failure mode.
+> Filed, with a proposed fix — one of fifteen findings coming this season."
 
-### 3:55–4:30 — Try It + next time
+### 4:05–4:40 — Try It + next time
 
 [End card assembling: repo URL, TRY-IT.md, episode 2 title.]
 
@@ -159,16 +165,18 @@ beginner-appropriate doc list appears.]
 
 | Beat | Time | Running |
 |---|---|---|
-| Cold open | 0:30 | 0:30 |
-| Series stakes montage | 0:20 | 0:50 |
-| The Primitive | 1:00 | 1:50 |
-| The Build | 1:00 | 2:50 |
-| One tool | 0:40 | 3:30 |
-| Gotcha of the Week | 0:25 | 3:55 |
-| Try It + tease | 0:35 | 4:30 |
+| Cold open (Dennis's intro, absorbs the stakes montage) | 1:20 | 1:20 |
+| The Primitive | 0:50 | 2:10 |
+| The Build | 0:55 | 3:05 |
+| One tool | 0:40 | 3:45 |
+| Gotcha of the Week | 0:20 | 4:05 |
+| Try It + tease | 0:35 | 4:40 |
 
-Over 4:45 in rehearsal? Trim the montage, then the gotcha. Never trim The
-Primitive or The Build — they are the episode.
+Ceiling is 4:40 on paper — rehearse the intro against a stopwatch FIRST;
+it's the beat most likely to run long. If it lands over 1:25, reclaim time
+there before touching anything else. Then, in order: trim the gotcha, trim
+the tool beat's agent-chat moment. Never trim The Primitive or The Build —
+they are the episode.
 
 ---
 
