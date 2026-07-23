@@ -86,7 +86,8 @@ guide page shot.]
 
 ### 1:20–2:10 — The Primitive: Workers and syncs
 
-[Editor: a minimal worker. Keep it to ~20 lines on screen.]
+[Editor: episode-1-demo/src/index.ts, scrolled to worker.sync. The whole file
+is ~60 lines — film from the clean demo project, NOT the full repo.]
 
 > "For the app to work, I need to grab all the docs and categorize them.
 > This is where Notion's **Workers** shine. A worker is simple but powerful:
@@ -100,7 +101,9 @@ guide page shot.]
 
 ### 2:10–3:05 — The Build: scaffold → build → deploy
 
-[Terminal, real commands, real output.]
+[Terminal, real commands, real output. Film from episode-1-demo/ (deploy name:
+episode1-demo). Show ntn workers new on a throwaway in /tmp for the fresh-scaffold
+beat, then cut to the finished demo project. See episode-1-demo/README.md.]
 
 > "`ntn workers new` scaffolds the project."
 
@@ -129,13 +132,15 @@ guide page shot.]
 
 ### 3:05–3:45 — One tool, to close the loop
 
-[Editor: the query_docs tool signature (~10 lines). Then Notion agent chat.]
+[Editor: episode-1-demo — show ONLY the worker.tool block, held on the `schema`
+lines as the "typed inputs" line is spoken. Do NOT show the execute helper.
+Then cut to Notion agent chat.]
 
 > "Syncs get data in; **tools** let agents act on it. A tool is a typed
-> TypeScript function your Custom Agent can call — the types document it for
-> the agent and validate every input. This one ranks the synced docs for a
-> developer's profile. Attach the worker to an agent, and now a conversation
-> can do this—"
+> TypeScript function your Custom Agent can call — and this little schema is
+> doing double duty: it's the TypeScript type for my inputs AND the
+> validation the agent's calls run through. Attach the worker to an agent,
+> and now a conversation can do this—"
 
 [Agent chat: "I'm new to the API, Python, building an automation" → ranked,
 beginner-appropriate doc list appears.]
@@ -158,12 +163,12 @@ beginner-appropriate doc list appears.]
 
 [End card assembling: repo URL, TRY-IT.md, episode 2 title.]
 
-> "Everything's in the repo, including a fifteen-minute guide to building
-> your own first sync and tool — `ntn workers new` and you're where I
-> started. Next episode: how thirteen rules of plain English replaced every
-> decision tree I would have written — Custom Agents, and the persona system.
-> I built DevQuest to onboard myself to this platform. It's working. See you
-> in episode two."
+> "Everything's in the repo — including the exact worker you just watched me
+> build, and a fifteen-minute guide with every line commented. `ntn workers
+> new` and you're where I started. Next episode: how thirteen rules of plain
+> English replaced every decision tree I would have written — Custom Agents,
+> and the persona system. I built DevQuest to onboard myself to this
+> platform. It's working. See you in episode two."
 
 ### Timing budget
 
