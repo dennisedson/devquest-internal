@@ -86,18 +86,20 @@ guide page shot.]
 
 ### 1:20–2:10 — The Primitive: Workers and syncs
 
-[Editor: episode-1-demo/src/index.ts, scrolled to worker.sync. The whole file
-is ~60 lines — film from the clean demo project, NOT the full repo.]
+[Editor: episode-1-demo/src/index.ts. HOLD on the `worker.database(...)` block
+for the "declare the database" line, then scroll to `worker.sync` for the rest.
+Whole file is ~85 lines — film from the clean demo project, NOT the full repo.]
 
 > "For the app to work, I need to grab all the docs and categorize them.
-> This is where Notion's **Workers** shine. A worker is simple but powerful:
-> a small TypeScript function you add capabilities to and push to Notion,
-> and they host and run it. You write the functionality; they do all the
-> boring work. Ours is a **sync** — my function fetches data and returns
-> rows, and Notion creates the database, owns the schema, schedules the
-> runs, and tracks pagination between them. It pulls Notion's own docs
-> index, parses each entry, and tags it with a category, a difficulty, and
-> who it's for. Let's spin it up."
+> This is where Notion's **Workers** shine. A worker is a small TypeScript
+> function you add capabilities to and push to Notion — they host it, run
+> it, do all the boring work. And here's the part that got me: I **declare
+> the database right here in code** — this block — and Notion creates it,
+> owns its schema, even migrates it when I add a column later. I never touch
+> a database API. Then a **sync** fills it: my function fetches Notion's docs
+> index, returns rows, and the runtime handles the schedule and the
+> pagination. Each row gets tagged with a category, a difficulty, and who
+> it's for. Let's spin it up."
 
 ### 2:10–3:05 — The Build: scaffold → build → deploy
 

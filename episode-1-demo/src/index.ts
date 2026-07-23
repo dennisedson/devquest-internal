@@ -19,7 +19,8 @@ export default worker;
 
 const DOCS_TITLE = "Docs Index";
 
-// --- A managed database. Notion creates it and owns its schema. ---
+// --- Declare a database in code. Notion creates it on deploy, owns its
+//     schema, and migrates it if you add columns. You never call a DB API. ---
 const docs = worker.database("docs", {
 	type: "managed",
 	initialTitle: DOCS_TITLE,
