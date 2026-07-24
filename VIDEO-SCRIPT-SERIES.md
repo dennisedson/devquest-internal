@@ -54,143 +54,135 @@ advocate would actually run.)
 
 ## Episode 1 script — "Sync the docs"
 
-Target: **4:15–4:40. HARD CAP 5:00.**
+Target: **4:15–4:40. HARD CAP 5:00.** (Gotcha beat cut — Dennis's call.)
 
-### 0:00–1:20 — Cold open (Dennis's intro)
+### 0:00–1:20 — Cold open
 
-[developers.notion.com, slow scroll during the docs lines. Cut to the
-choose-your-own-adventure beat with a montage flash: persona DB filling, a
-guide page, the insights digest — the "grows with them" line lands over the
-guide page shot.]
+[developers.notion.com, slow scroll during the docs lines. Cut to face/VO for
+the choose-your-own-adventure beat.]
 
 > "Okay — I did the most stereotypical developer thing possible. I built a
-> tool… to learn a tool. Tell me you can't relate. I wanted to learn
-> Notion's new developer platform, so I went to the docs. And the docs are
-> good — there's even an AI chat, which is great when you have a specific
-> problem to solve. But I didn't have a specific problem yet. I didn't know
-> where to start. The getting-started guide is one-size-fits-all, and I
-> wanted something fitted to me. Which reminded me of those old
-> choose-your-own-adventure books — what if the docs worked like that?
-> What if I built it — and used building it to learn the platform? So I did.
+> tool… to learn a tool. I wanted to learn Notion's new developer platform,
+> so I went to the docs. And the docs are good — there's even an AI chat,
+> which is great when you have a specific problem to solve. But I didn't have
+> a specific problem yet. I didn't know where to start. The getting-started
+> guide is one-size-fits-all, and I wanted something fitted to me. Which
+> reminded me of those old choose-your-own-adventure books — what if the docs
+> worked like that? What if I built it — and used building it to learn the
+> platform? So I did.
 >
 > And somewhere mid-build, it hit me: this is what developer onboarding
 > needs, and Notion is the perfect place for it. Your company writes
 > instructions once — company-wide, then per team, each with its own stack
-> and goals. A new engineer asks a custom agent 'how do I start?' and gets
-> a guided path that ends in a working build — and grows as they grow.
-> Engineer teed up, manager tracking progress, all inside Notion.
+> and goals. A new engineer asks a custom agent 'how do I start?' and gets a
+> guided path that ends in a working build — and grows as they grow. Engineer
+> teed up, manager tracking progress, all inside Notion.
 >
 > I'm going to show you how I built my Notion app *with* Notion. It's too
 > much for one video — so this is a series, one tool from the platform's
-> toolbox per episode. And we start at the beginning: the CLI, and Workers."
+> toolbox per episode. And we start at the beginning: the CLI, and Workers. I
+> keep a repo up on GitHub so you can follow along with the complete code —
+> each video gets its own branch."
 
 ### 1:20–2:10 — The Primitive: Workers and syncs
 
 [Editor: episode-1-demo/src/index.ts. HOLD on the `worker.database(...)` block
 for the "declare the database" line, then scroll to `worker.sync` for the rest.
-Whole file is ~85 lines — film from the clean demo project, NOT the full repo.]
+Film from the clean demo project, NOT the full repo.]
 
-> "For the app to work, I need to grab all the docs and categorize them.
-> This is where Notion's **Workers** shine. A worker is a small TypeScript
-> function you add capabilities to and push to Notion — they host it, run
-> it, do all the boring work. And here's the part that got me: I **declare
-> the database right here in code** — this block — and Notion creates it,
-> owns its schema, even migrates it when I add a column later. I never touch
-> a database API. Then a **sync** fills it: my function fetches Notion's docs
-> index, returns rows, and the runtime handles the schedule and the
-> pagination. Each row gets tagged with a category, a difficulty, and who
-> it's for. Let's spin it up."
+> "For the app to work, I need to grab all the docs and categorize them. This
+> is where Notion's **Workers** shine. A worker is a small TypeScript function
+> you add capabilities to and push to Notion — they host it, run it, do all
+> the boring work. And check this out: I just… declare the database right here
+> in code — this block — and Notion creates it, owns its schema, even migrates
+> it when I add a column later. I never touch a database API. Then a **sync**
+> fills it: my function fetches Notion's docs index, returns rows, and the
+> runtime handles the schedule and the pagination. Each row gets tagged with a
+> category, a difficulty, and who it's for. Let's spin it up."
 
 ### 2:10–3:05 — The Build: scaffold → build → deploy
 
 [Terminal, real commands, real output. Film from episode-1-demo/ (deploy name:
-episode1-demo). Show ntn workers new on a throwaway in /tmp for the fresh-scaffold
-beat, then cut to the finished demo project. See episode-1-demo/README.md.]
+episode1-demo). Show `ntn workers new` on a throwaway in /tmp for the
+fresh-scaffold beat, then cut to the finished demo project. See
+episode-1-demo/README.md.]
 
 > "`ntn workers new` scaffolds the project."
 
-[`ntn workers new` → show the generated files briefly.]
+[`ntn workers new` → show the generated files briefly. Open .agents/skills/ to
+reveal the /sync skill as proof of the next line.]
 
-> "My coding agent wrote the first draft — the CLI ships skills for exactly
-> that, and the platform assumes agent-written code. Then one command ships
-> it."
+> "My coding agent wrote this — Notion expects the code is agent-written, and
+> the CLI includes a skill for exactly that. Boom. Now we just deploy and
+> sync."
 
-[`ntn workers deploy` → then `ntn workers sync trigger docs_index` →
+[`ntn workers deploy` → then `ntn workers sync trigger docsSync` →
 `ntn workers sync status` showing healthy + the database link.]
 
-> "Deployed, triggered, healthy — and there's my database link. No YAML, no
-> scheduler, no server. That's it. Seriously."
+> "Run sync status, and we can see it's deployed, triggered, healthy — and
+> there's my database link. No YAML, no scheduler, no server. That's it.
+> Seriously."
 
 [Open the database in Notion: 160 rows, categories, difficulties.]
 
 > "All the Notion docs, classified, refreshing daily. When Notion ships new
-> docs — and they did, twice, while I was building this — the database just
-> picks them up."
-
-<!-- The "/sync skill" is real: a fresh `ntn workers new` scaffold ships it in
-     .agents/skills/ (with .claude/skills as a symlink). Film from that real
-     scaffold (see episode-1-demo/README.md) so the claim is first-hand — open
-     .agents/skills/ on camera as proof. Honesty check: if you actually
-     hand-wrote the sync, swap the line to "I wrote this one by hand, but the
-     scaffold ships a /sync skill so your coding agent can." -->
-
+> docs — and that happened, twice, while I was building this — the database
+> just picks them up."
 
 ### 3:05–3:45 — One tool, to close the loop
 
-[Editor: episode-1-demo — show ONLY the worker.tool block, held on the `schema`
-lines as the "typed inputs" line is spoken. Do NOT show the execute helper.
-Then cut to Notion agent chat.]
+<!-- DECISION PENDING (A vs B):
+     This beat as written claims persona RANKING ("ranks the synced docs for a
+     developer's profile") + shows query_docs + a profile-extraction chat. But
+     the tool built in episode-1-demo is `recommendDoc` = keyword title SEARCH,
+     no persona. Reconcile before filming:
+       A) film recommendDoc; change "ranks for a profile" -> "searches the docs
+          I synced"; persona ranking becomes Episode 2. (Matches the build.)
+       B) film the full DevQuest agent + query_docs (real ranking); persona
+          concept bleeds into Ep1.
+     Text below is Dennis's draft (leans B); adjust once decided. -->
 
-> "Syncs get data in; **tools** let agents act on it. A tool is a typed
-> TypeScript function your Custom Agent can call — and this little schema is
-> doing double duty: it's the TypeScript type for my inputs AND the
-> validation the agent's calls run through. Attach the worker to an agent,
+[Editor: the tool signature (~10 lines), held on the `schema`. Then Notion
+agent chat.]
+
+> "We have the data, and it's categorized — now let's give our Custom Agent
+> the tools to use it. A tool is a typed function your Custom Agent can call —
+> the types document it for the agent and validate every input. This one ranks
+> the synced docs for a developer's profile. Attach the worker to an agent,
 > and now a conversation can do this—"
 
 [Agent chat: "I'm new to the API, Python, building an automation" → ranked,
 beginner-appropriate doc list appears.]
 
-> "Deterministic ranking, conversational delivery. Notion's team frames
-> tools as taking workflows from 'the agent will probably do the right
-> thing' to a guarantee — that split is the whole architecture of this
-> series."
+> "Deterministic ranking, conversational delivery. Notion's team frames tools
+> as taking workflows from 'the agent will probably do the right thing' to a
+> guarantee — that split is the whole architecture of this series."
 
-### 3:45–4:05 — Gotcha of the Week (tightened)
-
-[Terminal: the InvalidToolOutputError, briefly.]
-
-> "Every episode, one real gotcha. This week: tool output schemas are
-> enforced strictly — add a field to your return without updating the
-> schema, and the whole call 400s. Fair contract, brutal failure mode.
-> Filed, with a proposed fix — one of fifteen findings coming this season."
-
-### 4:05–4:40 — Try It + next time
+### 3:45–4:30 — Try It + next time
 
 [End card assembling: repo URL, TRY-IT.md, episode 2 title.]
 
-> "Everything's in the repo — including the exact worker you just watched me
-> build, and a fifteen-minute guide with every line commented. `ntn workers
-> new` and you're where I started. Next episode: how thirteen rules of plain
-> English replaced every decision tree I would have written — Custom Agents,
-> and the persona system. I built DevQuest to onboard myself to this
-> platform. It's working. See you in episode two."
+> "Okay — we have our MVP up and running. Over the series we're going to flesh
+> this out with a lot more: a personalized guide, team context, and practice
+> exercises. Everything we just did is committed to the repo linked below, so
+> you can get up and running — there's even a short guide, verbosely commented,
+> so you know exactly what's happening. If you have ideas or comments, throw
+> them below and let's talk. Until next time — buh-bye."
 
 ### Timing budget
 
 | Beat | Time | Running |
 |---|---|---|
-| Cold open (Dennis's intro, absorbs the stakes montage) | 1:20 | 1:20 |
+| Cold open (intro, absorbs the stakes montage) | 1:20 | 1:20 |
 | The Primitive | 0:50 | 2:10 |
 | The Build | 0:55 | 3:05 |
 | One tool | 0:40 | 3:45 |
-| Gotcha of the Week | 0:20 | 4:05 |
-| Try It + tease | 0:35 | 4:40 |
+| Try It + tease | 0:45 | 4:30 |
 
-Ceiling is 4:40 on paper — rehearse the intro against a stopwatch FIRST;
-it's the beat most likely to run long. If it lands over 1:25, reclaim time
-there before touching anything else. Then, in order: trim the gotcha, trim
-the tool beat's agent-chat moment. Never trim The Primitive or The Build —
-they are the episode.
+Ceiling is 4:30 on paper — rehearse the intro against a stopwatch FIRST; it's
+the beat most likely to run long. If it lands over 1:25, reclaim time there
+before touching anything else. Then trim the tool beat's agent-chat moment.
+Never trim The Primitive or The Build — they are the episode.
 
 ---
 
