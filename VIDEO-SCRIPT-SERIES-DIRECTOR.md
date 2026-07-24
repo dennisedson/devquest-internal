@@ -86,7 +86,7 @@ Shoot to protect credits and momentum, then assemble in script order.
    `recommendDoc` chat. Get these while credits are live.
 2. **Free Workers/CLI block:** the fresh-scaffold shot, the code holds
    (Primitive/tool), the deploy → trigger → status sequence, the Docs Index
-   database reveal, the gotcha terminal shot.
+   database reveal.
 3. **Voiceover:** record narration last, to final picture, so pacing matches.
    (Or scratch-track during capture, then re-record clean.)
 4. **Safety pass:** one full happy-path take of everything as fallback footage.
@@ -135,28 +135,36 @@ Note on 3.1/3.3: film the throwaway scaffold for the "new" shot, but DEPLOY from
 `~/Desktop/notionTemp` (which has our real code). Cut between them; don't try to
 build the real sync live in the throwaway.
 
-### BEAT 4 — One tool (3:05–3:45)
+### BEAT 4 — One tool (3:05–3:45) — Option A (keyword search)
 
 | # | On screen | SRC | Action / notes | Good = |
 |---|---|---|---|---|
-| 4.1 | `worker.tool` block, held on `schema` | Editor | Show ONLY the tool + its schema. Do NOT show `fetchDocs` | Viewer sees "typed input" |
-| 4.2 | Minimal agent chat | Notion | Ask something `recommendDoc` handles: *"What docs cover webhooks?"* → returns webhook pages | Result MATCHES the code shown |
+| 4.1 | `worker.tool("recommendDoc"…)`, held on `schema` | Editor | Show ONLY the tool + its schema. Do NOT show `fetchDocs` | Viewer sees "typed input" |
+| 4.2 | Minimal agent chat | Notion | *"What docs should I read about databases?"* → agent calls recommendDoc → short list of real doc pages + links | Result MATCHES the code shown |
 
-Do NOT film the full DevQuest agent here — the on-screen code is `recommendDoc`
-(keyword search), so the chat must be a keyword search, not persona ranking.
+**Locked as Option A:** the on-screen code is `recommendDoc` = keyword TITLE
+search, no persona. The chat must be a keyword search, NOT persona ranking. Do
+NOT film the full DevQuest agent here.
 
-### BEAT 5 — Gotcha of the Week (3:45–4:05)
+Two hard setup requirements for 4.2:
+- **Pick a topic whose word is in MANY titles:** "databases", "files", or
+  "comments" (each returns a full list). AVOID "webhooks" — only one doc is
+  titled that, so you'd get a one-item result.
+- **The `docsSync` must have run first** or `fetchDocs` throws "Docs Index not
+  found — run the sync first." Trigger it before this take.
+- Give the minimal agent a one-line instruction ("When asked what to read about
+  a topic, call recommendDoc and list the results") so it reliably calls the
+  tool on take one.
+
+### BEAT 5 — Try It + tease (3:45–4:30)
+
+Gotcha beat cut (Dennis's call). Close now carries the season tease in VO
+("personalized guide, team context, practice exercises").
 
 | # | On screen | SRC | Action / notes | Good = |
 |---|---|---|---|---|
-| 5.1 | The `InvalidToolOutputError` | Terminal | Briefly show the 400 (recreate by returning an unschema'd field), then move on | One breath, not a deep-dive |
-
-### BEAT 6 — Try It + tease (4:05–4:40)
-
-| # | On screen | SRC | Action / notes | Good = |
-|---|---|---|---|---|
-| 6.1 | Repo / TRY-IT.md | Editor/Browser | Flash the repo + TRY-IT.md | "you can do this too" |
-| 6.2 | End card | Graphic | Repo URL + "TRY-IT.md — build your own in 15 min" + Ep 2 title | Clean, legible, on for 3s+ |
+| 5.1 | Repo / TRY-IT.md | Editor/Browser | Flash the repo + TRY-IT.md | "you can do this too" |
+| 5.2 | End card | Graphic | Repo URL + "TRY-IT.md — build your own in 15 min" + Ep 2 title | Clean, legible, on for 3s+ |
 
 ---
 
@@ -184,9 +192,9 @@ Notion is beta; agent and deploy steps can lag. Two sanctioned moves:
   **Sync**, **Managed database**, **Tool**, **Custom Agent**.
 - Keep code readable: zoom/scale so viewers can actually read `src/index.ts`.
 - Music low; duck under narration.
-- Verify total runtime < 5:00 (hard requirement). Cut order if over: Gotcha →
-  the optional intro agent line → tighten the cold open. Never cut the
-  Primitive, the Build, or the tool payoff.
+- Verify total runtime < 5:00 (hard requirement). Cut order if over: the
+  optional intro agent line → the tool-beat chat → tighten the cold open.
+  Never cut the Primitive, the Build, or the tool payoff.
 - End card on screen long enough to read the repo URL (≥3s).
 
 ## Asset checklist (have these before editing)
@@ -197,8 +205,7 @@ Notion is beta; agent and deploy steps can lag. Two sanctioned moves:
 - [ ] Fresh-scaffold tree + `.agents/skills/` reveal
 - [ ] Deploy → trigger → status sequence
 - [ ] Docs Index database reveal (populated)
-- [ ] Tool code hold (schema) + webhook-search agent chat
-- [ ] Gotcha 400 clip
+- [ ] Tool code hold (schema) + "databases" search agent chat
 - [ ] Repo/TRY-IT flash + end-card graphic
 - [ ] Clean voiceover track
 - [ ] One full safety take

@@ -131,32 +131,27 @@ reveal the /sync skill as proof of the next line.]
 
 ### 3:05–3:45 — One tool, to close the loop
 
-<!-- DECISION PENDING (A vs B):
-     This beat as written claims persona RANKING ("ranks the synced docs for a
-     developer's profile") + shows query_docs + a profile-extraction chat. But
-     the tool built in episode-1-demo is `recommendDoc` = keyword title SEARCH,
-     no persona. Reconcile before filming:
-       A) film recommendDoc; change "ranks for a profile" -> "searches the docs
-          I synced"; persona ranking becomes Episode 2. (Matches the build.)
-       B) film the full DevQuest agent + query_docs (real ranking); persona
-          concept bleeds into Ep1.
-     Text below is Dennis's draft (leans B); adjust once decided. -->
-
-[Editor: the tool signature (~10 lines), held on the `schema`. Then Notion
-agent chat.]
+[Editor: episode-1-demo `worker.tool("recommendDoc", …)` — hold on the `schema`
+as the "typed input" line is spoken. Do NOT show the `fetchDocs` helper. Then
+cut to the minimal Custom Agent chat.]
 
 > "We have the data, and it's categorized — now let's give our Custom Agent
-> the tools to use it. A tool is a typed function your Custom Agent can call —
-> the types document it for the agent and validate every input. This one ranks
-> the synced docs for a developer's profile. Attach the worker to an agent,
-> and now a conversation can do this—"
+> the tool to use it. A tool is a typed function your Custom Agent can call —
+> this little schema does double duty: it's the TypeScript type for my input
+> AND the validation every agent call runs through. This one searches the docs
+> I just synced. Attach the worker to an agent, and now a conversation can do
+> this—"
 
-[Agent chat: "I'm new to the API, Python, building an automation" → ranked,
-beginner-appropriate doc list appears.]
+[Agent chat: "What docs should I read about databases?" → the agent calls
+recommendDoc and returns a short list of real doc pages with links. Use a topic
+whose WORD appears in many titles — "databases", "files", or "comments" — NOT
+"webhooks" (only one doc is titled that). The sync must have run first.]
 
-> "Deterministic ranking, conversational delivery. Notion's team frames tools
-> as taking workflows from 'the agent will probably do the right thing' to a
-> guarantee — that split is the whole architecture of this series."
+> "Real doc pages, straight from my synced database — no made-up links.
+> Notion's team frames tools as taking workflows from 'the agent will probably
+> do the right thing' to a guarantee — deterministic code, conversational
+> delivery. That split is the whole architecture of this series. Next episode,
+> this tool gets a brain — it'll rank these for who you actually are."
 
 ### 3:45–4:30 — Try It + next time
 
