@@ -127,9 +127,12 @@ beat, then cut to the finished demo project. See episode-1-demo/README.md.]
 > docs — and they did, twice, while I was building this — the database just
 > picks them up."
 
-<!-- Honesty check before recording: if you hand-wrote the sync, swap the
-     coding-agent line to "I wrote this one by hand, but the CLI ships skills
-     so your coding agent can." Same message, stays true. -->
+<!-- The "/sync skill" is real: a fresh `ntn workers new` scaffold ships it in
+     .agents/skills/ (with .claude/skills as a symlink). Film from that real
+     scaffold (see episode-1-demo/README.md) so the claim is first-hand — open
+     .agents/skills/ on camera as proof. Honesty check: if you actually
+     hand-wrote the sync, swap the line to "I wrote this one by hand, but the
+     scaffold ships a /sync skill so your coding agent can." -->
 
 
 ### 3:05–3:45 — One tool, to close the loop
