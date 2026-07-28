@@ -14,9 +14,12 @@ installer/next-env.d.ts
 # Local accounts/credentials reference — never commit
 ACCOUNTS.md
 
-# Internal dev files (video scripts, test tooling, simulation, roadmap).
-# Lives locally for coding agents; not meant for the public repo.
-_dev/
+# NOTE: _dev/ (scripts, interview notes, roadmap) IS tracked in this PRIVATE
+# internal repo — it's the whole point of keeping a private backup. It must
+# NEVER be pushed to the public tutorial repo (that's a separate repo/folder).
+
+# The clean public tutorial repo is assembled here; not part of internal.
+viewer-repo/
 
 # Temp / macOS noise
 *.tmp
