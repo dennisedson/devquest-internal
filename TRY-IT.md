@@ -39,6 +39,31 @@ import * as Schema from "@notionhq/workers/schema";
 const worker = new Worker();
 export default worker;
 
+const DOCS_TITLE = "Docs Index";
+const CATEGORIES = ["Getting Started", "Data APIs", "Workers", "MCP", "Auth", "Webhooks", "Reference"];
+const DIFFICULTIES = ["Beginner", "Intermediate", "Advanced"];
+
+// Classify each doc page from its URL + title. Simple, deterministic
+// heuristics — no LLM. This is what turns a flat list of links into a
+// browsable, filterable database.
+function classify(url: string, title: string): { category: string; difficulty: string } {
+	const h = `${url} ${title}`.toLowerCase();
+
+	let category = "Reference";
+	if (h.includes("/workers/") || h.includes("/cli/")) category = "Workers";
+	else if (h.includes("/guides/mcp/")) category = "MCP";
+	else if (h.includes("webhook")) category = "Webhooks";
+	else if (h.includes("auth") || h.includes("token") || h.includes("oauth")) category = "Auth";
+	else if (h.includes("/guides/get-started/")) category = "Getting Started";
+	else if (h.includes("/guides/data-apis/")) category = "Data APIs";
+
+	let difficulty = "Intermediate";
+	if (h.includes("oauth") || h.includes("marketplace") || h.includes("upgrade") || h.includes("versioning")) difficulty = "Advanced";
+	else if (h.includes("quick-start") || h.includes("quickstart") || h.includes("overview") || category === "Getting Started") difficulty = "Beginner";
+
+	return { category, difficulty };
+}
+
 // worker.database() declares a database that the runtime owns and manages.
 // The runtime creates it on first deploy and migrates the schema if you
 // add columns later — you never call databases.create() manually.
@@ -48,7 +73,7 @@ const docs = worker.database("docs", {
 	type: "managed",
 
 	// The Notion page title that appears in the sidebar.
-	initialTitle: "Docs Index",
+	initialTitle: DOCS_TITLE,
 
 	// The property used as the unique key for upserts. Every row you return
 	// from execute() is matched against this key — existing rows are updated,
@@ -67,6 +92,11 @@ const docs = worker.database("docs", {
 			// but can't be used as a primary key — hence keeping both.
 			URL: Schema.richText(),
 			Link: Schema.url(),
+
+			// Select columns for the classification. Declaring the option list
+			// gives you the colored pills + filtering in the Notion UI.
+			Category: Schema.select(CATEGORIES.map((name) => ({ name }))),
+			Difficulty: Schema.select(DIFFICULTIES.map((name) => ({ name }))),
 		},
 	},
 });
@@ -98,30 +128,33 @@ worker.sync("docsSync", {
 			.map(([, title, url]) => ({ title, url }));
 
 		return {
-			changes: entries.map((e) => ({
-				// "upsert" matches on primaryKeyProperty. Also supported: "delete"
-				// (to remove a specific row by key). In "replace" mode the runtime
-				// deletes anything not returned, so explicit deletes are rarely needed.
-				type: "upsert" as const,  // `as const` needed to satisfy the union type
+			changes: entries.map((e) => {
+				const { category, difficulty } = classify(e.url, e.title);
+				return {
+					// "upsert" matches on primaryKeyProperty. Also supported:
+					// "delete" (remove a row by key). In "replace" mode the runtime
+					// deletes anything not returned, so explicit deletes are rare.
+					type: "upsert" as const,  // `as const` satisfies the union type
 
-				// Must match the value you'll store in primaryKeyProperty (URL here).
-				key: e.url,
+					// Must match the value stored in primaryKeyProperty (URL here).
+					key: e.url,
 
-				properties: {
-					// Builder functions serialize TypeScript values into Notion's
-					// property wire format so you don't hand-craft JSON.
-					// Use Builder.title() only for the Schema.title() column;
-					// use Builder.richText() for all other text columns.
-					Title: Builder.title(e.title),
-					URL: Builder.richText(e.url),
-					Link: Builder.url(e.url),
-				},
-			})),
+					properties: {
+						// Builder functions serialize TS values into Notion's wire
+						// format. Builder.title() only for the Schema.title() column;
+						// Builder.richText()/select()/url() for the rest.
+						Title: Builder.title(e.title),
+						URL: Builder.richText(e.url),
+						Link: Builder.url(e.url),
+						Category: Builder.select(category),
+						Difficulty: Builder.select(difficulty),
+					},
+				};
+			}),
 
-			// hasMore: false signals this run is complete in one batch.
-			// For large sources, paginate: return hasMore: true and store your
-			// cursor in nextState — the runtime will call execute() again immediately
-			// with that state until you return hasMore: false.
+			// hasMore: false — this run completes in one batch. For large sources,
+			// paginate: return hasMore: true + a nextState cursor and the runtime
+			// calls execute() again until you return hasMore: false.
 			hasMore: false,
 		};
 	},
@@ -179,46 +212,77 @@ worker.tool("recommendDoc", {
 	hints: { readOnlyHint: true },
 
 	// execute() receives (validated-inputs, context).
-	// context.notion is a pre-authenticated Notion client scoped to the
-	// workspace that installed your worker — use it to query your managed
-	// databases or any other Notion data the connection has access to.
-	// Return any JSON-serializable value; the agent receives it as tool output.
+	// context.notion is a pre-authenticated Notion client. IMPORTANT: when a
+	// Custom Agent calls this tool, that client runs with the AGENT's
+	// permissions — so the agent must have access to the Docs Index database
+	// (share the page with it), or the search below returns nothing.
 	execute: async ({ topic }, { notion }) => {
-		// In a real implementation you'd call notion.dataSources.query() here
-		// to filter the Docs Index database by title or summary, then rank
-		// and return the best matches. See src/index.ts → query_docs for the
-		// full persona-ranked version with multi-field scoring.
-		return { suggestion: `Search the Docs Index database for "${topic}"` };
+		const matches = (await fetchDocs(notion))
+			.filter((d) => d.title.toLowerCase().includes(topic.toLowerCase()))
+			.slice(0, 5);
+		return { matches };
 	},
 });
+
+// Find the synced database by title at runtime (no hardcoded IDs), then
+// query its rows. Search finds the data source; dataSources.query reads it.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function fetchDocs(notion: any): Promise<Array<{ title: string; link: string }>> {
+	const found = await notion.search({
+		query: DOCS_TITLE,
+		filter: { property: "object", value: "data_source" },
+	});
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	const ds = found.results.find((r: any) => (r.title?.[0]?.plain_text ?? r.name) === DOCS_TITLE);
+	if (!ds) throw new Error(`"${DOCS_TITLE}" not found — is it shared with this agent?`);
+
+	const res = await notion.dataSources.query({ data_source_id: ds.id, page_size: 100 });
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	return res.results.map((row: any) => ({
+		title: (row.properties?.Title?.title ?? []).map((t: { plain_text?: string }) => t.plain_text ?? "").join(""),
+		link: row.properties?.Link?.url ?? "",
+	}));
+}
 ```
 
 ```bash
 ntn workers deploy
 
-# Call the tool directly from the CLI — no agent needed. -d passes the
-# JSON input that would normally come from the agent. Great for smoke-testing
-# your schema and execute() logic before wiring up the Custom Agent.
-ntn workers exec recommendDoc -d '{"topic":"webhooks"}'
+# Smoke-test the tool from the CLI before wiring up the agent. -d passes the
+# JSON input the agent would normally send. NOTE: exec uses your PERSONAL
+# token (set NOTION_API_TOKEN), which sees everything — so it can pass here
+# yet still fail when the *agent* calls it if the DB isn't shared with the
+# agent. Test both paths.
+ntn workers exec recommendDoc -d '{"topic":"databases"}'
 ```
 
-Then in Notion: create a Custom Agent, attach your worker's tools from its
-configuration, and write the agent's instructions in plain English. The
-pattern that makes this work well: **tools do the deterministic work; the
-agent decides when to call them and how to talk about the results.**
+Then in Notion: create a Custom Agent, attach your worker's tools, and write
+the agent's instructions in plain English (tell it to call recommendDoc for
+"what should I read about X" questions). **Share the Docs Index database with
+the agent** so its tool calls can see it. The pattern that makes this work:
+**tools do the deterministic work; the agent decides when to call them and how
+to talk about the results.**
 
 ## 4. Where to go from here
 
-- This repo is the full-scale version: 13 tools, 2 syncs, persona-ranked
-  reading paths, living guide pages, a weekly insights digest. `src/index.ts`
-  is heavily commented — steal from it.
-- `simulate/LOCAL-TESTING.md` shows how to test everything from the CLI
-  without spending agent credits.
+- **Follow the series:** each episode adds one primitive on its own branch —
+  `episode-1` is this code; later branches add persona ranking, a living guide
+  page, team context, and a weekly insights digest.
 - Official docs: developers.notion.com/workers — quickstart, syncs, tools,
   webhooks, OAuth, secrets.
 
-Gotchas we hit so you don't have to: managed sync databases can't be written
-by tools (create regular databases via the API for tool state); the runtime
-SDK is v5 (`dataSources.query`, `initial_data_source`) even where older doc
-examples show 2022-era shapes; and share any manually created pages with your
-worker's connection or its searches will quietly return nothing.
+Gotchas we hit so you don't have to:
+
+- **Share the database with the agent.** A tool called by a Custom Agent runs
+  with the *agent's* permissions, not the worker's. Its `search()` (and any
+  query) only sees pages shared with the agent — so share the Docs Index page
+  with your agent or the tool quietly finds nothing. (`ntn workers exec` uses
+  your personal token and hides this, so test the agent path too.)
+- **Freshly-created databases lag in search.** Notion's search index takes a
+  bit to pick up a just-created managed DB, especially for an agent. If a
+  brand-new DB "isn't found," give it a minute — or query by data source ID.
+- **Managed databases are created in Private.** The runtime picks the location;
+  move it to a teamspace afterward (moving is permanent and doesn't break the
+  sync — just don't rename it, since the tool finds it by title).
+- **Runtime SDK is v5** (`dataSources.query`, `initial_data_source`) even where
+  some older doc examples still show 2022-era shapes.

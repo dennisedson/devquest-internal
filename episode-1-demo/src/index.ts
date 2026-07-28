@@ -1,12 +1,10 @@
 /**
- * Episode 1 demo — the minimal DevQuest.
+ * The minimal DevQuest.
  *
  * One Worker, two capabilities:
  *   docsSync      — syncs Notion's docs index into a managed database (daily)
  *   recommendDoc  — a tool a Custom Agent can call to search those docs
  *
- * This is the code shown in the video, kept deliberately small. The full
- * product (13 tools, ranking, guide pages, insights) lives in ../src.
  */
 
 import { Worker } from "@notionhq/workers";

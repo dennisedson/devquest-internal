@@ -14,7 +14,12 @@ installer/next-env.d.ts
 # Local accounts/credentials reference — never commit
 ACCOUNTS.md
 
+# Internal dev files (video scripts, test tooling, simulation, roadmap).
+# Lives locally for coding agents; not meant for the public repo.
+_dev/
+
 # Temp / macOS noise
 *.tmp
 .smbdelete*
 .DS_Store
+.~lock.*#

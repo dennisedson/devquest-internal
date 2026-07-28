@@ -9,7 +9,8 @@
 	"scripts": {
 		"build": "tsc",
 		"check": "tsc --noEmit",
-		"test:parser": "tsx scripts/test-parser.ts"
+		"test:parser": "tsx _dev/scripts/test-parser.ts",
+		"test:scoring": "tsx _dev/scripts/test-scoring.ts"
 	},
 	"engines": {
 		"node": ">=22.0.0",
