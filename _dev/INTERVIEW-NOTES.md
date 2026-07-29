@@ -186,6 +186,19 @@ by exact title match client-side.
 at minimum expose the managed database's runtime ID to tool contexts so
 discovery isn't title-string matching.
 
+**Precise scope of "read-only" (so this doesn't read as contradictory):** the
+constraint is on *row data* — only a sync writes rows; a tool's `execute()`
+cannot. The *schema* is separate: you declare properties in code and Notion
+migrates the database on deploy. So "add a column, deploy, done" and
+"databases are read-only from the worker" are both true — one is structure,
+the other is contents.
+
+**Discoverability note:** this constraint *is* documented — but in
+`.agents/INSTRUCTIONS.md`, which only exists after you scaffold with
+`ntn workers new`. It's absent from the web docs a developer reads first. So
+it's less a hidden gotcha than a *placement* problem: the authoritative
+guidance lives in the scaffold, not on developers.notion.com.
+
 **Observed failure mode of title discovery:** during testing, a *page* named
 "DevQuest Personas" existed but the *database* didn't — search filtered to
 `data_source` correctly returned nothing, and to the user this is
@@ -206,9 +219,16 @@ runtime. We burned a debugging cycle on `databases.create` rejecting the
 documented shape, and defensive try/both-shapes code lingered until we
 confirmed the v5 forms.
 
-**What I'd propose:** Regenerate the Workers guide examples against the
-current SDK version, and state the injected SDK version explicitly in the
-api-client doc.
+**The sharper version — Notion contradicts itself:** the scaffold's own agent
+instructions (`.agents/INSTRUCTIONS.md`) use the *correct* v5 shapes
+(`dataSources.query`, `initial_data_source`). So the template Notion ships is
+right while the web guide at developers.notion.com is wrong. An agent reading
+the scaffold's skills writes correct code; a human reading the published docs
+writes broken code. The two surfaces disagree.
+
+**What I'd propose:** Regenerate the Workers web-guide examples against the
+current SDK (align them with what `.agents/` already teaches), and state the
+injected SDK version explicitly in the api-client doc.
 
 ### 10. Write-tool permission prompts break conversational flow
 
@@ -520,6 +540,15 @@ names every primitive and mirrors the canonical scaffold → build → deploy fl
 - **The CLI is genuinely agent-ready.** Our zero-credit simulator drives the
   entire product through `ntn workers exec` — the "built for coding agents"
   claim holds up in practice.
+- **The scaffold ships real, comprehensive agent skills.** `ntn workers new`
+  drops in `.agents/skills/` — `sync` (an interactive `/sync` slash command
+  that generates working sync code), plus `sync-guide`, `sync-validate`,
+  `sync-debug`, and `auth-guide`, alongside an `.agents/INSTRUCTIONS.md` that
+  covers the whole SDK, and `.examples/` for every capability type. This is a
+  genuinely strong bet on agent-authored code — most platforms ship a README
+  and hope; Notion ships the skills that make a coding agent productive on the
+  first try. (Caveat: this same guidance should also live in the web docs —
+  see #8 and #9.)
 - **Managed sync databases are a great primitive.** Locked synced properties +
   user-editable extra columns solved data-integrity questions we never had to
   think about. `pageContentMarkdown` on sync changes made the Insights digest
