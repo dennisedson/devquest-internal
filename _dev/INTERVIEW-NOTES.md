@@ -596,7 +596,7 @@ that learn from guide-page behavior. Onboarding is the wedge; documentation
 analytics is the product.
 
 **What did building this teach you about the platform?**
-Fifteen documented findings, each with impact and a proposed fix — from
+Nineteen documented findings, each with impact and a proposed fix — from
 missing user identity to the docs/SDK version mismatch to the credits cliff.
 That catalogue *is* the developer advocate job, performed on the newest
 surface Notion has.
@@ -609,7 +609,7 @@ behavior, which is exactly the layer Notion owns and is investing in
 (External Agents API, Agent SDK, Dev Day roadmap). The architecture treats
 the agent as a thin skin over reliable machinery — the whole product runs
 via CLI with the agent removed. Building at the edge is what produced the
-fifteen findings; an app inside the comfort zone would have produced none.
+nineteen findings; an app inside the comfort zone would have produced none.
 Where the edge crumbled, I didn't stop — I documented it, worked around it,
 and specified the fix. That's the job.
 
