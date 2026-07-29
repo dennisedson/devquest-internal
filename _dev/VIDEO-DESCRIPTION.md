@@ -35,8 +35,8 @@ branch so you can follow along exactly. (No promises on the unicorn princess at
 the end of the adventure. But you never know.)
 
 ### 🔗 Code & follow-along
-- Tutorial repo (Episode 1 branch): [ADD: https://github.com/dennisedson/devquest-tutorial/tree/episode-1]
-- Step-by-step build guide (every line commented): [ADD: link to TRY-IT.md in the repo]
+- Tutorial repo (Episode 1 branch): https://github.com/dennisedson/devquest-tutorial/tree/episode-1
+- Step-by-step build guide (every line commented): https://github.com/dennisedson/devquest-tutorial/blob/episode-1/TRY-IT.md
 - Notion Workers docs: https://developers.notion.com/workers/get-started/overview
 - Get the `ntn` CLI: `curl -fsSL https://ntn.dev | bash`
 
@@ -74,4 +74,4 @@ Drop them in the comments — I read them, and they'll shape where the series go
 Building this live, I hit a few real platform gotchas — the biggest: a tool
 called by a Custom Agent runs with the *agent's* permissions, so you have to
 share the database with the agent or it finds nothing. Full write-up + the
-fix is in the repo's guide: [ADD: link to TRY-IT.md]
+fix is in the repo's guide: https://github.com/dennisedson/devquest-tutorial/blob/episode-1/TRY-IT.md
