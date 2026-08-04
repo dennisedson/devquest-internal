@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: devquest
+      POSTGRES_PASSWORD: devquest
+      POSTGRES_DB: devquest
+    ports:
+      - "5432:5432"
+    volumes:
+      - devquest_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U devquest"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  devquest_pg_data:

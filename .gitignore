@@ -2,6 +2,7 @@ node_modules/
 dist/
 .env
 .env.*
+!**/.env.example
 
 # workers.json gets workspaceId/workerId written by ntn after deploy — keep out of repo
 workers.json
