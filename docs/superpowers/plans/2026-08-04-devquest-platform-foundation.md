@@ -111,7 +111,7 @@ Expected: installs cleanly, creates `platform/package-lock.json` and `platform/n
 npm run check
 ```
 
-Expected: succeeds with no output (nothing to typecheck yet, but the script itself must run without error).
+Expected: **fails** with `error TS18003: No inputs were found in config file` — the `include` globs (`src/**/*`, `test/**/*`) match nothing yet, since `src/` and `test/` contain only `.gitkeep` placeholders. This is expected and correct at this stage; do not add placeholder `.ts` files to work around it. Task 2 adds the first real file under `test/` and Task 3 adds the first real file under `src/` — `npm run check` starts passing meaningfully once those land, and neither task's brief expects it to pass before then.
 
 - [ ] **Step 6: Commit**
 
