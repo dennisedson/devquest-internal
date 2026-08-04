@@ -9,11 +9,13 @@
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.build.json",
-		"check": "tsc --noEmit -p tsconfig.json"
+		"check": "tsc --noEmit -p tsconfig.json",
+		"test": "vitest run",
+		"test:watch": "vitest"
 	},
-	"dependencies": {},
 	"devDependencies": {
 		"@types/node": "^22.9.0",
-		"typescript": "^5.8.0"
+		"typescript": "^5.8.0",
+		"vitest": "^2.1.9"
 	}
 }
