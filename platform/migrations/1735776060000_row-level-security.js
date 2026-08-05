@@ -66,7 +66,11 @@ export const up = (pgm) => {
 	pgm.sql(`
 		CREATE POLICY acl_entries_tenant ON acl_entries
 			FOR SELECT
-			USING (tenant_id = current_setting('app.current_tenant_id', true)::uuid);
+			USING (
+				tenant_id = current_setting('app.current_tenant_id', true)::uuid
+				AND principal_type = 'user'
+				AND principal_id = current_setting('app.current_user_id', true)
+			);
 	`);
 
 	pgm.sql(`ALTER TABLE tenants ENABLE ROW LEVEL SECURITY;`);

@@ -260,6 +260,54 @@ describe("withUserContext input validation", () => {
 	});
 });
 
+describe("row-level security — acl_entries intra-tenant isolation", () => {
+	const tenantId = randomUUID();
+	const alice = "alice";
+	const bob = "bob";
+	let aliceDocId: string;
+	let bobDocId: string;
+
+	beforeAll(async () => {
+		await withServiceRole(pool, async (client) => {
+			await client.query("INSERT INTO tenants (id, name) VALUES ($1, 'Tenant Intra')", [tenantId]);
+
+			const aliceDoc = await client.query(
+				`INSERT INTO documents (tenant_id, source, external_id, title, content)
+				 VALUES ($1, 'github', 'doc-alice', 'Alice Doc', 'content') RETURNING id`,
+				[tenantId],
+			);
+			aliceDocId = aliceDoc.rows[0].id;
+
+			const bobDoc = await client.query(
+				`INSERT INTO documents (tenant_id, source, external_id, title, content)
+				 VALUES ($1, 'github', 'doc-bob', 'Bob Doc', 'content') RETURNING id`,
+				[tenantId],
+			);
+			bobDocId = bobDoc.rows[0].id;
+
+			await client.query(
+				`INSERT INTO acl_entries (tenant_id, document_id, principal_type, principal_id)
+				 VALUES ($1, $2, 'user', $3), ($1, $4, 'user', $5)`,
+				[tenantId, aliceDocId, alice, bobDocId, bob],
+			);
+		});
+	});
+
+	afterAll(async () => {
+		await withServiceRole(pool, async (client) => {
+			await client.query("DELETE FROM tenants WHERE id = $1", [tenantId]);
+		});
+	});
+
+	it("a user cannot see another user's acl_entries rows within the same tenant", async () => {
+		const rows = await withUserContext(pool, { tenantId, userId: alice }, (client) =>
+			client.query("SELECT document_id, principal_id FROM acl_entries").then((r) => r.rows),
+		);
+		expect(rows).toHaveLength(1);
+		expect(rows[0]).toMatchObject({ document_id: aliceDocId, principal_id: alice });
+	});
+});
+
 afterAll(async () => {
 	await pool.end();
 });
