@@ -683,6 +683,8 @@ Note on scope: policies here resolve `principal_type = 'user'` ACL entries direc
 
 Note for a future production-deployment task (not this plan): the local dev Postgres user (`devquest`, from `platform/docker-compose.yml`) is a superuser with `BYPASSRLS`, and `SET LOCAL ROLE` is voluntary and reversible within a transaction (`RESET ROLE`/`SET ROLE devquest` restores superuser). This means the RLS model here depends on the application never issuing a raw, unscoped query and never being vulnerable to SQL injection in a `withUserContext`-wrapped query. Production must connect as a dedicated non-superuser login role with no path back to a bypass role — a structural fix, not a discipline rule. Tracked here so it isn't lost; not actionable until a production connection-config task exists.
 
+**This role-hardening fix is necessary but not sufficient.** A separate, independent gap: `app.current_tenant_id`/`app.current_user_id` are unreserved custom Postgres GUCs, so *any* role — including a fully hardened, non-superuser, non-bypass `devquest_app` connection — can rewrite them mid-transaction via `set_config`/`SET LOCAL`, and the RLS policies have no way to distinguish a legitimate `withUserContext` call from code that reassigns the context after the fact. Not exploitable today (no HTTP surface or untrusted input reaches a `withUserContext`-wrapped query yet), but it must be closed before connectors, the web portal, or the Slack bot introduce one — role hardening alone does not close it. Structural options for whichever future task adds the first untrusted input path: a `SECURITY DEFINER` context-setting function that validates the caller before accepting new context values, or binding identity to the connection role itself rather than a session GUC. Tracked here so it isn't lost, same as the role-hardening item above.
+
 - [ ] **Step 1: Write the migration**
 
 Create `platform/migrations/1735776060000_row-level-security.js`:
@@ -756,7 +758,11 @@ export const up = (pgm) => {
 	pgm.sql(`
 		CREATE POLICY acl_entries_tenant ON acl_entries
 			FOR SELECT
-			USING (tenant_id = current_setting('app.current_tenant_id', true)::uuid);
+			USING (
+				tenant_id = current_setting('app.current_tenant_id', true)::uuid
+				AND principal_type = 'user'
+				AND principal_id = current_setting('app.current_user_id', true)
+			);
 	`);
 
 	pgm.sql(`ALTER TABLE tenants ENABLE ROW LEVEL SECURITY;`);
@@ -1624,6 +1630,102 @@ gh api repos/:owner/:repo/branches/main/protection --jq '.required_status_checks
 ```
 
 Expected: `["test"]`.
+
+---
+
+## Final Review Fixes
+
+The final whole-branch review (after all 12 tasks above) independently re-attacked the RLS security model and found it holds against both prior fixes, but surfaced one further finding plus two smaller cross-task gaps. Two of the three are already applied above (the `acl_entries_tenant` policy fix in Task 6's Step 1, and the production-hardening note correction in Task 6's Interfaces section). This section covers the third, plus the regression test for the policy fix.
+
+- [ ] **Fix A: Add a regression test for the `acl_entries_tenant` intra-tenant fix**
+
+Add to `platform/test/db/rls.test.ts`, in a new `describe` block:
+
+```typescript
+describe("row-level security — acl_entries intra-tenant isolation", () => {
+	const tenantId = randomUUID();
+	const alice = "alice";
+	const bob = "bob";
+	let aliceDocId: string;
+	let bobDocId: string;
+
+	beforeAll(async () => {
+		await withServiceRole(pool, async (client) => {
+			await client.query("INSERT INTO tenants (id, name) VALUES ($1, 'Tenant Intra')", [tenantId]);
+
+			const aliceDoc = await client.query(
+				`INSERT INTO documents (tenant_id, source, external_id, title, content)
+				 VALUES ($1, 'github', 'doc-alice', 'Alice Doc', 'content') RETURNING id`,
+				[tenantId],
+			);
+			aliceDocId = aliceDoc.rows[0].id;
+
+			const bobDoc = await client.query(
+				`INSERT INTO documents (tenant_id, source, external_id, title, content)
+				 VALUES ($1, 'github', 'doc-bob', 'Bob Doc', 'content') RETURNING id`,
+				[tenantId],
+			);
+			bobDocId = bobDoc.rows[0].id;
+
+			await client.query(
+				`INSERT INTO acl_entries (tenant_id, document_id, principal_type, principal_id)
+				 VALUES ($1, $2, 'user', $3), ($1, $4, 'user', $5)`,
+				[tenantId, aliceDocId, alice, bobDocId, bob],
+			);
+		});
+	});
+
+	afterAll(async () => {
+		await withServiceRole(pool, async (client) => {
+			await client.query("DELETE FROM tenants WHERE id = $1", [tenantId]);
+		});
+	});
+
+	it("a user cannot see another user's acl_entries rows within the same tenant", async () => {
+		const rows = await withUserContext(pool, { tenantId, userId: alice }, (client) =>
+			client.query("SELECT document_id, principal_id FROM acl_entries").then((r) => r.rows),
+		);
+		expect(rows).toHaveLength(1);
+		expect(rows[0]).toMatchObject({ document_id: aliceDocId, principal_id: alice });
+	});
+});
+```
+
+- [ ] **Fix B: Wire `.env` loading into the test runner**
+
+Edit `platform/vitest.config.ts`:
+
+```typescript
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+	test: {
+		environment: "node",
+		include: ["test/**/*.test.ts"],
+		setupFiles: ["dotenv/config"],
+	},
+});
+```
+
+This makes `npm test` work standalone for anyone who followed Task 3's `cp .env.example .env` setup step, without requiring `DATABASE_URL`/`WORKOS_API_KEY`/`WORKOS_CLIENT_ID` to already be exported in the shell. CI is unaffected (it sets these as job-level `env:` vars, which `dotenv/config` doesn't override — `dotenv` never overwrites an already-set `process.env` value by default).
+
+- [ ] **Apply and verify**
+
+```bash
+cd platform
+npm run migrate down
+npm run migrate up
+npm test
+```
+
+Expected: all tests pass, including the new intra-tenant isolation test. Then confirm `npm test` also works with no env vars pre-exported in the shell (only `platform/.env` populated), proving Fix B closes the documented-but-broken workflow.
+
+- [ ] **Commit**
+
+```bash
+git add platform/migrations/1735776060000_row-level-security.js platform/test/db/rls.test.ts platform/vitest.config.ts docs/superpowers/plans/2026-08-04-devquest-platform-foundation.md
+git commit -m "platform: close acl_entries intra-tenant leak, wire dotenv into test runner"
+```
 
 ---
 
