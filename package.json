@@ -10,7 +10,8 @@
 		"build": "tsc",
 		"check": "tsc --noEmit",
 		"test:parser": "tsx _dev/scripts/test-parser.ts",
-		"test:scoring": "tsx _dev/scripts/test-scoring.ts"
+		"test:scoring": "tsx _dev/scripts/test-scoring.ts",
+		"prepare": "husky"
 	},
 	"engines": {
 		"node": ">=22.0.0",
@@ -18,6 +19,7 @@
 	},
 	"devDependencies": {
 		"@types/node": "^22.9.0",
+		"husky": "^9.1.7",
 		"tsx": "^4.20.6",
 		"typescript": "^5.8.0"
 	},
