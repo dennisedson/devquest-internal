@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: platform
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: devquest
+          POSTGRES_PASSWORD: devquest
+          POSTGRES_DB: devquest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U devquest"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://devquest:devquest@localhost:5432/devquest
+      WORKOS_API_KEY: sk_test_ci
+      WORKOS_CLIENT_ID: client_test_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: platform/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm run migrate up
+      - run: npm test
+      - run: docker build -t devquest-platform .
