@@ -26,3 +26,6 @@ viewer-repo/
 .smbdelete*
 .DS_Store
 .~lock.*#
+
+# Brainstorming visual companion sessions
+.superpowers/
