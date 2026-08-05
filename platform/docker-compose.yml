@@ -15,5 +15,15 @@ services:
       timeout: 5s
       retries: 5
 
+  app:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://devquest:devquest@postgres:5432/devquest
+      WORKOS_API_KEY: sk_test_placeholder
+      WORKOS_CLIENT_ID: client_test_placeholder
+
 volumes:
   devquest_pg_data:
