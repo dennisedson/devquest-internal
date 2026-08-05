@@ -192,6 +192,60 @@ describe("row-level security — embeddings policy", () => {
 	});
 });
 
+describe("row-level security — embeddings denormalized-tenant regression", () => {
+	const realTenantId = randomUUID();
+	const mismatchedTenantId = randomUUID();
+	const mallory = "mallory-embed";
+	let docId: string;
+	const fakeEmbedding = `[${Array(1024).fill(0).join(",")}]`;
+
+	beforeAll(async () => {
+		await withServiceRole(pool, async (client) => {
+			await client.query("INSERT INTO tenants (id, name) VALUES ($1, 'Real Tenant'), ($2, 'Mismatched Tenant')", [
+				realTenantId,
+				mismatchedTenantId,
+			]);
+
+			const doc = await client.query(
+				`INSERT INTO documents (tenant_id, source, external_id, title, content)
+				 VALUES ($1, 'github', 'doc-mismatch', 'Mismatch Doc', 'content') RETURNING id`,
+				[realTenantId],
+			);
+			docId = doc.rows[0].id;
+
+			// Simulates a connector bug: the embedding row is stamped with the
+			// wrong tenant_id (mismatchedTenantId), disagreeing with the
+			// document's real tenant (realTenantId). Regression coverage for
+			// the leak the fix-round-1 re-review found: the policy must not
+			// trust embeddings.tenant_id on its own.
+			await client.query(
+				`INSERT INTO embeddings (document_id, tenant_id, embedding, model)
+				 VALUES ($1, $2, $3, 'test-model')`,
+				[docId, mismatchedTenantId, fakeEmbedding],
+			);
+
+			await client.query(
+				`INSERT INTO acl_entries (tenant_id, document_id, principal_type, principal_id)
+				 VALUES ($1, $2, 'user', $3)`,
+				[mismatchedTenantId, docId, mallory],
+			);
+		});
+	});
+
+	afterAll(async () => {
+		await withServiceRole(pool, async (client) => {
+			await client.query("DELETE FROM tenants WHERE id IN ($1, $2)", [realTenantId, mismatchedTenantId]);
+		});
+	});
+
+	it("denies the embedding when its tenant_id disagrees with its document's real tenant", async () => {
+		const rows = await withUserContext(pool, { tenantId: mismatchedTenantId, userId: mallory }, (client) =>
+			client.query("SELECT document_id FROM embeddings WHERE document_id = $1", [docId]).then((r) => r.rows),
+		);
+		expect(rows).toHaveLength(0);
+	});
+});
+
 describe("withUserContext input validation", () => {
 	it("rejects an empty userId", async () => {
 		await expect(
