@@ -1436,6 +1436,8 @@ git commit -m "platform: containerized entrypoint proving portable deploy"
 
 ### Task 10: GitHub Actions CI
 
+> **Revised before execution.** The original Step 2 pushed a throwaway branch to `origin` and opened a PR just to confirm the workflow runs green on GitHub — a shared-state action (push + PR) that shouldn't happen without explicit confirmation, especially since this whole plan already executes inside its own dedicated branch that will go through its own review/merge flow later. The user confirmed: skip remote verification for now. Step 2 below instead verifies the workflow structurally and by running each of its commands locally — the same commands CI will run — so a genuine GitHub Actions run isn't exercised until this branch is eventually pushed/PR'd (handled later, with its own confirmation, via finishing-a-development-branch).
+
 **Files:**
 - Create: `.github/workflows/ci.yml` (repo root)
 
@@ -1492,18 +1494,28 @@ jobs:
       - run: docker build -t devquest-platform .
 ```
 
-- [ ] **Step 2: Push to a branch and verify it runs green**
+- [ ] **Step 2: Verify the workflow locally (no push/PR)**
+
+Do NOT push a branch or open a PR for this. Instead, verify two things locally:
+
+1. **YAML is well-formed** — parse it with Node's `js-yaml` if available, or with Python's `yaml.safe_load` (either is typically available; use whichever is present), and confirm it parses without error and the `jobs.test.steps` list has 8 entries.
+2. **Every `run:` command in the workflow actually works**, run from `platform/` with the same env vars the workflow sets (`DATABASE_URL`, `WORKOS_API_KEY=sk_test_ci`, `WORKOS_CLIENT_ID=client_test_ci`), against the local Postgres from earlier tasks:
 
 ```bash
-git checkout -b ci/foundation-workflow
-git add .github/workflows/ci.yml
-git commit -m "ci: add GitHub Actions workflow for platform/"
-git push -u origin ci/foundation-workflow
+cd platform
+export DATABASE_URL=postgres://devquest:devquest@localhost:5432/devquest
+export WORKOS_API_KEY=sk_test_ci
+export WORKOS_CLIENT_ID=client_test_ci
+npm ci
+npm run check
+npm run migrate up
+npm test
+docker build -t devquest-platform .
 ```
 
-Open a PR, confirm the `test` check runs and passes in the GitHub Actions tab, then merge it (or fold this commit into the branch this whole plan is executed on, per whatever branching the executor is using).
+Expected: every command succeeds (the `migrate up` step is idempotent if already applied). This proves the workflow's command sequence is correct without requiring a real GitHub Actions run — that happens naturally once this branch is eventually pushed/PR'd.
 
-- [ ] **Step 3: Commit** (if not already committed via the PR flow above)
+- [ ] **Step 3: Commit**
 
 ```bash
 git add .github/workflows/ci.yml
