@@ -1582,6 +1582,8 @@ git commit -m "chore: add pre-commit typecheck hook for platform/"
 
 ### Task 12: Branch protection on `main`
 
+> **Deferred at execution time.** The user was asked for confirmation per Step 1 and flagged a real sequencing problem: the `test` CI check this rule requires only exists in the feature branch that implements this whole plan — it hasn't reached `main` yet. Turning on branch protection now would block merging *this branch itself* (and anything else) to `main`, since GitHub would wait indefinitely on a required check that can't run until the workflow is already on `main`. User decision: defer this task until after the branch implementing Tasks 1-11 (including Task 10's CI workflow) has merged to `main`. Run Steps 1-3 below as a manual follow-up at that point, not as part of this plan's execution.
+
 **Files:** none (GitHub repository setting, not a file in the repo)
 
 **Interfaces:**
