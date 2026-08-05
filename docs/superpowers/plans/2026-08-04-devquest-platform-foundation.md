@@ -1304,8 +1304,11 @@ git commit -m "platform: WorkOS AuthKit client skeleton"
 
 ### Task 9: Container build — prove the "no re-platform" deploy story
 
+> **Revised after review.** Task review found the Dockerfile's `COPY . .` with no `.dockerignore` pulls `node_modules`, `.env`, `dist`, `test`, and `.git` into the build-stage image layer — the shipped runtime image is unaffected (it only receives `dist/` via `COPY --from=build`), but the build-stage layer itself is a latent risk once real secrets exist, and it's a well-established anti-pattern to skip. A `.dockerignore` step is added below, ahead of writing the Dockerfile.
+
 **Files:**
 - Create: `platform/src/index.ts`
+- Create: `platform/.dockerignore`
 - Create: `platform/Dockerfile`
 - Modify: `platform/docker-compose.yml` (add the `app` service)
 
@@ -1348,7 +1351,19 @@ node dist/index.js
 
 Expected: prints `DevQuest platform foundation: database connection OK` and exits 0 (requires local Postgres from Task 3 running and `platform/.env` populated).
 
-- [ ] **Step 3: Write `platform/Dockerfile`**
+- [ ] **Step 3: Write `platform/.dockerignore`**
+
+```
+node_modules
+dist
+test
+.env
+.env.*
+.git
+*.md
+```
+
+- [ ] **Step 4: Write `platform/Dockerfile`**
 
 ```dockerfile
 FROM node:22-slim AS build
@@ -1367,7 +1382,7 @@ COPY --from=build /app/dist ./dist
 CMD ["node", "dist/index.js"]
 ```
 
-- [ ] **Step 4: Add the `app` service to `platform/docker-compose.yml`**
+- [ ] **Step 5: Add the `app` service to `platform/docker-compose.yml`**
 
 ```yaml
 services:
@@ -1401,7 +1416,7 @@ volumes:
   devquest_pg_data:
 ```
 
-- [ ] **Step 5: Build and run the container**
+- [ ] **Step 6: Build and run the container**
 
 ```bash
 docker compose build app
@@ -1410,10 +1425,10 @@ docker compose run --rm app
 
 Expected: prints `DevQuest platform foundation: database connection OK` and the run exits 0.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 7: Commit**
 
 ```bash
-git add platform/src/index.ts platform/Dockerfile platform/docker-compose.yml
+git add platform/src/index.ts platform/.dockerignore platform/Dockerfile platform/docker-compose.yml
 git commit -m "platform: containerized entrypoint proving portable deploy"
 ```
 
