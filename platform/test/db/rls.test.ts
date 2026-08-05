@@ -43,7 +43,6 @@ describe("row-level security", () => {
 		await withServiceRole(pool, async (client) => {
 			await client.query("DELETE FROM tenants WHERE id IN ($1, $2)", [tenantId, otherTenantId]);
 		});
-		await pool.end();
 	});
 
 	it("returns only documents the user has an ACL entry for", async () => {
@@ -73,4 +72,140 @@ describe("row-level security", () => {
 		);
 		expect(rows).toHaveLength(2);
 	});
+});
+
+describe("row-level security — cross-tenant ACL and metadata isolation", () => {
+	const tenantA = randomUUID();
+	const tenantB = randomUUID();
+	const mallory = "mallory";
+	let docInTenantA: string;
+
+	beforeAll(async () => {
+		await withServiceRole(pool, async (client) => {
+			await client.query("INSERT INTO tenants (id, name) VALUES ($1, 'Tenant A2'), ($2, 'Tenant B2')", [
+				tenantA,
+				tenantB,
+			]);
+
+			const doc = await client.query(
+				`INSERT INTO documents (tenant_id, source, external_id, title, content)
+				 VALUES ($1, 'github', 'doc-cross-tenant', 'Cross Tenant Doc', 'content') RETURNING id`,
+				[tenantA],
+			);
+			docInTenantA = doc.rows[0].id;
+
+			// A buggy/malicious ACL row: written under Tenant B, naming Tenant A's document.
+			// Regression coverage for the cross-tenant escalation the review found.
+			await client.query(
+				`INSERT INTO acl_entries (tenant_id, document_id, principal_type, principal_id)
+				 VALUES ($1, $2, 'user', $3)`,
+				[tenantB, docInTenantA, mallory],
+			);
+		});
+	});
+
+	afterAll(async () => {
+		await withServiceRole(pool, async (client) => {
+			await client.query("DELETE FROM tenants WHERE id IN ($1, $2)", [tenantA, tenantB]);
+		});
+	});
+
+	it("a cross-tenant ACL row does not grant access to another tenant's document", async () => {
+		const rows = await withUserContext(pool, { tenantId: tenantA, userId: mallory }, (client) =>
+			client.query("SELECT id FROM documents WHERE id = $1", [docInTenantA]).then((r) => r.rows),
+		);
+		expect(rows).toHaveLength(0);
+	});
+
+	it("devquest_app cannot read another tenant's acl_entries rows directly", async () => {
+		const rows = await withUserContext(pool, { tenantId: tenantA, userId: mallory }, (client) =>
+			client.query("SELECT id FROM acl_entries WHERE tenant_id = $1", [tenantB]).then((r) => r.rows),
+		);
+		expect(rows).toHaveLength(0);
+	});
+
+	it("devquest_app cannot read another tenant's row from tenants directly", async () => {
+		const rows = await withUserContext(pool, { tenantId: tenantA, userId: mallory }, (client) =>
+			client.query("SELECT id FROM tenants WHERE id = $1", [tenantB]).then((r) => r.rows),
+		);
+		expect(rows).toHaveLength(0);
+	});
+
+	it("devquest_app can read its own tenant's row from tenants", async () => {
+		const rows = await withUserContext(pool, { tenantId: tenantA, userId: mallory }, (client) =>
+			client.query("SELECT id FROM tenants WHERE id = $1", [tenantA]).then((r) => r.rows),
+		);
+		expect(rows.map((r) => r.id)).toEqual([tenantA]);
+	});
+});
+
+describe("row-level security — embeddings policy", () => {
+	const tenantId = randomUUID();
+	const authorizedUserId = "embed-user-a";
+	const unauthorizedUserId = "embed-user-b";
+	let visibleDocId: string;
+	const fakeEmbedding = `[${Array(1024).fill(0).join(",")}]`;
+
+	beforeAll(async () => {
+		await withServiceRole(pool, async (client) => {
+			await client.query("INSERT INTO tenants (id, name) VALUES ($1, 'Tenant Embed')", [tenantId]);
+
+			const doc = await client.query(
+				`INSERT INTO documents (tenant_id, source, external_id, title, content)
+				 VALUES ($1, 'github', 'doc-embed', 'Embed Doc', 'content') RETURNING id`,
+				[tenantId],
+			);
+			visibleDocId = doc.rows[0].id;
+
+			await client.query(
+				`INSERT INTO embeddings (document_id, tenant_id, embedding, model)
+				 VALUES ($1, $2, $3, 'test-model')`,
+				[visibleDocId, tenantId, fakeEmbedding],
+			);
+
+			await client.query(
+				`INSERT INTO acl_entries (tenant_id, document_id, principal_type, principal_id)
+				 VALUES ($1, $2, 'user', $3)`,
+				[tenantId, visibleDocId, authorizedUserId],
+			);
+		});
+	});
+
+	afterAll(async () => {
+		await withServiceRole(pool, async (client) => {
+			await client.query("DELETE FROM tenants WHERE id = $1", [tenantId]);
+		});
+	});
+
+	it("returns the embedding to a user with an ACL entry for its document", async () => {
+		const rows = await withUserContext(pool, { tenantId, userId: authorizedUserId }, (client) =>
+			client.query("SELECT document_id FROM embeddings").then((r) => r.rows),
+		);
+		expect(rows.map((r) => r.document_id)).toEqual([visibleDocId]);
+	});
+
+	it("hides the embedding from a user with no ACL entry", async () => {
+		const rows = await withUserContext(pool, { tenantId, userId: unauthorizedUserId }, (client) =>
+			client.query("SELECT document_id FROM embeddings").then((r) => r.rows),
+		);
+		expect(rows).toHaveLength(0);
+	});
+});
+
+describe("withUserContext input validation", () => {
+	it("rejects an empty userId", async () => {
+		await expect(
+			withUserContext(pool, { tenantId: randomUUID(), userId: "" }, (client) => client.query("SELECT 1")),
+		).rejects.toThrow(/non-empty tenantId and userId/);
+	});
+
+	it("rejects an empty tenantId", async () => {
+		await expect(
+			withUserContext(pool, { tenantId: "", userId: "someone" }, (client) => client.query("SELECT 1")),
+		).rejects.toThrow(/non-empty tenantId and userId/);
+	});
+});
+
+afterAll(async () => {
+	await pool.end();
 });

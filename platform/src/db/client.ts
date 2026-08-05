@@ -9,6 +9,9 @@ export async function withUserContext<T>(
 	context: { tenantId: string; userId: string },
 	fn: (client: PoolClient) => Promise<T>,
 ): Promise<T> {
+	if (!context.tenantId || !context.userId) {
+		throw new Error("withUserContext requires non-empty tenantId and userId");
+	}
 	const client = await pool.connect();
 	try {
 		await client.query("BEGIN");
