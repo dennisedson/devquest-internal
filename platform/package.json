@@ -11,11 +11,13 @@
 		"build": "tsc -p tsconfig.build.json",
 		"check": "tsc --noEmit -p tsconfig.json",
 		"test": "vitest run",
-		"test:watch": "vitest"
+		"test:watch": "vitest",
+		"migrate": "node-pg-migrate"
 	},
 	"devDependencies": {
 		"@types/node": "^22.9.0",
 		"@types/pg": "^8.20.4",
+		"node-pg-migrate": "^7.9.1",
 		"typescript": "^5.8.0",
 		"vitest": "^2.1.9"
 	},
