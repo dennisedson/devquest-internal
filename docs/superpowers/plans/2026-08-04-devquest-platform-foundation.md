@@ -666,15 +666,20 @@ git commit -m "platform: initial Postgres schema (tenants, documents, embeddings
 
 ### Task 6: Row-level security — the ACL enforcement mechanism
 
+> **Revised after review.** An independent adversarial review of the first version of this task found two Critical defects in the SQL below (not in any implementer's work — in this plan's own original migration text): the ACL `EXISTS` check never verified that the ACL grant itself belonged to the same tenant as the document (a cross-tenant privilege-escalation path), and `acl_entries`/`tenants` had no RLS policy of their own (a silent cross-tenant metadata leak). Both are fixed in the migration below. Three further hardening items from that review are also folded in: an empty-string `principal_id`/`current_user_id` can no longer act as a wildcard match, `withUserContext` now rejects empty `tenantId`/`userId` before ever reaching Postgres, and the `embeddings` policy now has real positive/negative test coverage (previously only `documents` was tested).
+
 **Files:**
 - Create: `platform/migrations/1735776060000_row-level-security.js`
 - Create: `platform/test/db/rls.test.ts`
+- Modify: `platform/src/db/client.ts` (add an input-validation guard to `withUserContext`)
 
 **Interfaces:**
 - Consumes: `withUserContext`/`withServiceRole` from Task 4, the schema from Task 5.
-- Produces: Postgres roles `devquest_app` (subject to RLS, `SELECT`-only) and `devquest_service` (bypasses RLS, full read/write — used by connectors), plus `SELECT`-only RLS policies on `documents` and `embeddings` requiring both a matching `tenant_id` and an `acl_entries` row for the querying user. This is the piece the spec calls non-negotiable — the test in this task is the proof it actually works, not just that the policy SQL runs without error.
+- Produces: Postgres roles `devquest_app` (subject to RLS, `SELECT`-only) and `devquest_service` (bypasses RLS, full read/write — used by connectors), plus `SELECT`-only RLS policies on `documents`, `embeddings`, `acl_entries`, and `tenants`, each requiring a matching `tenant_id` — and, for `documents`/`embeddings`, an `acl_entries` row for the querying user that itself belongs to that same tenant. This is the piece the spec calls non-negotiable — the tests in this task are the proof it actually works, not just that the policy SQL runs without error.
 
 Note on scope: policies here resolve `principal_type = 'user'` ACL entries directly. `'group'` entries are stored (the column check already allows them) but group-membership resolution needs an IdP-sourced membership table that doesn't exist until a real connector lands — that's explicitly out of scope for this task; group ACLs are inert until then, never silently granted.
+
+Note for a future production-deployment task (not this plan): the local dev Postgres user (`devquest`, from `platform/docker-compose.yml`) is a superuser with `BYPASSRLS`, and `SET LOCAL ROLE` is voluntary and reversible within a transaction (`RESET ROLE`/`SET ROLE devquest` restores superuser). This means the RLS model here depends on the application never issuing a raw, unscoped query and never being vulnerable to SQL injection in a `withUserContext`-wrapped query. Production must connect as a dedicated non-superuser login role with no path back to a bypass role — a structural fix, not a discipline rule. Tracked here so it isn't lost; not actionable until a production connection-config task exists.
 
 - [ ] **Step 1: Write the migration**
 
@@ -703,6 +708,10 @@ export const up = (pgm) => {
 	pgm.sql(`GRANT SELECT ON documents, embeddings, acl_entries, tenants TO devquest_app;`);
 	pgm.sql(`GRANT SELECT, INSERT, UPDATE, DELETE ON documents, embeddings, acl_entries, tenants TO devquest_service;`);
 
+	pgm.addConstraint("acl_entries", "acl_entries_principal_id_not_empty", {
+		check: "length(principal_id) > 0",
+	});
+
 	pgm.sql(`ALTER TABLE documents ENABLE ROW LEVEL SECURITY;`);
 	pgm.sql(`ALTER TABLE documents FORCE ROW LEVEL SECURITY;`);
 	pgm.sql(`
@@ -710,9 +719,11 @@ export const up = (pgm) => {
 			FOR SELECT
 			USING (
 				tenant_id = current_setting('app.current_tenant_id', true)::uuid
+				AND current_setting('app.current_user_id', true) <> ''
 				AND EXISTS (
 					SELECT 1 FROM acl_entries a
 					WHERE a.document_id = documents.id
+						AND a.tenant_id = documents.tenant_id
 						AND a.principal_type = 'user'
 						AND a.principal_id = current_setting('app.current_user_id', true)
 				)
@@ -726,21 +737,44 @@ export const up = (pgm) => {
 			FOR SELECT
 			USING (
 				tenant_id = current_setting('app.current_tenant_id', true)::uuid
+				AND current_setting('app.current_user_id', true) <> ''
 				AND EXISTS (
 					SELECT 1 FROM acl_entries a
 					WHERE a.document_id = embeddings.document_id
+						AND a.tenant_id = embeddings.tenant_id
 						AND a.principal_type = 'user'
 						AND a.principal_id = current_setting('app.current_user_id', true)
 				)
 			);
 	`);
+
+	pgm.sql(`ALTER TABLE acl_entries ENABLE ROW LEVEL SECURITY;`);
+	pgm.sql(`ALTER TABLE acl_entries FORCE ROW LEVEL SECURITY;`);
+	pgm.sql(`
+		CREATE POLICY acl_entries_tenant ON acl_entries
+			FOR SELECT
+			USING (tenant_id = current_setting('app.current_tenant_id', true)::uuid);
+	`);
+
+	pgm.sql(`ALTER TABLE tenants ENABLE ROW LEVEL SECURITY;`);
+	pgm.sql(`ALTER TABLE tenants FORCE ROW LEVEL SECURITY;`);
+	pgm.sql(`
+		CREATE POLICY tenants_self ON tenants
+			FOR SELECT
+			USING (id = current_setting('app.current_tenant_id', true)::uuid);
+	`);
 };
 
 export const down = (pgm) => {
+	pgm.sql(`DROP POLICY IF EXISTS tenants_self ON tenants;`);
+	pgm.sql(`ALTER TABLE tenants DISABLE ROW LEVEL SECURITY;`);
+	pgm.sql(`DROP POLICY IF EXISTS acl_entries_tenant ON acl_entries;`);
+	pgm.sql(`ALTER TABLE acl_entries DISABLE ROW LEVEL SECURITY;`);
 	pgm.sql(`DROP POLICY IF EXISTS embeddings_tenant_acl ON embeddings;`);
 	pgm.sql(`ALTER TABLE embeddings DISABLE ROW LEVEL SECURITY;`);
 	pgm.sql(`DROP POLICY IF EXISTS documents_tenant_acl ON documents;`);
 	pgm.sql(`ALTER TABLE documents DISABLE ROW LEVEL SECURITY;`);
+	pgm.dropConstraint("acl_entries", "acl_entries_principal_id_not_empty");
 	pgm.sql(`REVOKE ALL ON documents, embeddings, acl_entries, tenants FROM devquest_app;`);
 	pgm.sql(`REVOKE ALL ON documents, embeddings, acl_entries, tenants FROM devquest_service;`);
 };
@@ -752,9 +786,40 @@ export const down = (pgm) => {
 cd platform && npm run migrate up
 ```
 
-Expected: output ending in `migrations applied: 1735776060000_row-level-security`.
+Expected: output ending in a `pgmigrations` insert for `1735776060000_row-level-security`.
 
-- [ ] **Step 3: Write the failing test**
+- [ ] **Step 3: Add the input-validation guard to `withUserContext`**
+
+Edit `platform/src/db/client.ts` — add a guard as the first line of `withUserContext`'s body (everything else in the function is unchanged from Task 4):
+
+```typescript
+export async function withUserContext<T>(
+	pool: Pool,
+	context: { tenantId: string; userId: string },
+	fn: (client: PoolClient) => Promise<T>,
+): Promise<T> {
+	if (!context.tenantId || !context.userId) {
+		throw new Error("withUserContext requires non-empty tenantId and userId");
+	}
+	const client = await pool.connect();
+	try {
+		await client.query("BEGIN");
+		await client.query("SET LOCAL ROLE devquest_app");
+		await client.query("SELECT set_config('app.current_tenant_id', $1, true)", [context.tenantId]);
+		await client.query("SELECT set_config('app.current_user_id', $1, true)", [context.userId]);
+		const result = await fn(client);
+		await client.query("COMMIT");
+		return result;
+	} catch (error) {
+		await client.query("ROLLBACK");
+		throw error;
+	} finally {
+		client.release();
+	}
+}
+```
+
+- [ ] **Step 4: Write the failing tests**
 
 Create `platform/test/db/rls.test.ts`:
 
@@ -804,7 +869,6 @@ describe("row-level security", () => {
 		await withServiceRole(pool, async (client) => {
 			await client.query("DELETE FROM tenants WHERE id IN ($1, $2)", [tenantId, otherTenantId]);
 		});
-		await pool.end();
 	});
 
 	it("returns only documents the user has an ACL entry for", async () => {
@@ -835,11 +899,147 @@ describe("row-level security", () => {
 		expect(rows).toHaveLength(2);
 	});
 });
+
+describe("row-level security — cross-tenant ACL and metadata isolation", () => {
+	const tenantA = randomUUID();
+	const tenantB = randomUUID();
+	const mallory = "mallory";
+	let docInTenantA: string;
+
+	beforeAll(async () => {
+		await withServiceRole(pool, async (client) => {
+			await client.query("INSERT INTO tenants (id, name) VALUES ($1, 'Tenant A2'), ($2, 'Tenant B2')", [
+				tenantA,
+				tenantB,
+			]);
+
+			const doc = await client.query(
+				`INSERT INTO documents (tenant_id, source, external_id, title, content)
+				 VALUES ($1, 'github', 'doc-cross-tenant', 'Cross Tenant Doc', 'content') RETURNING id`,
+				[tenantA],
+			);
+			docInTenantA = doc.rows[0].id;
+
+			// A buggy/malicious ACL row: written under Tenant B, naming Tenant A's document.
+			// Regression coverage for the cross-tenant escalation the review found.
+			await client.query(
+				`INSERT INTO acl_entries (tenant_id, document_id, principal_type, principal_id)
+				 VALUES ($1, $2, 'user', $3)`,
+				[tenantB, docInTenantA, mallory],
+			);
+		});
+	});
+
+	afterAll(async () => {
+		await withServiceRole(pool, async (client) => {
+			await client.query("DELETE FROM tenants WHERE id IN ($1, $2)", [tenantA, tenantB]);
+		});
+	});
+
+	it("a cross-tenant ACL row does not grant access to another tenant's document", async () => {
+		const rows = await withUserContext(pool, { tenantId: tenantA, userId: mallory }, (client) =>
+			client.query("SELECT id FROM documents WHERE id = $1", [docInTenantA]).then((r) => r.rows),
+		);
+		expect(rows).toHaveLength(0);
+	});
+
+	it("devquest_app cannot read another tenant's acl_entries rows directly", async () => {
+		const rows = await withUserContext(pool, { tenantId: tenantA, userId: mallory }, (client) =>
+			client.query("SELECT id FROM acl_entries WHERE tenant_id = $1", [tenantB]).then((r) => r.rows),
+		);
+		expect(rows).toHaveLength(0);
+	});
+
+	it("devquest_app cannot read another tenant's row from tenants directly", async () => {
+		const rows = await withUserContext(pool, { tenantId: tenantA, userId: mallory }, (client) =>
+			client.query("SELECT id FROM tenants WHERE id = $1", [tenantB]).then((r) => r.rows),
+		);
+		expect(rows).toHaveLength(0);
+	});
+
+	it("devquest_app can read its own tenant's row from tenants", async () => {
+		const rows = await withUserContext(pool, { tenantId: tenantA, userId: mallory }, (client) =>
+			client.query("SELECT id FROM tenants WHERE id = $1", [tenantA]).then((r) => r.rows),
+		);
+		expect(rows.map((r) => r.id)).toEqual([tenantA]);
+	});
+});
+
+describe("row-level security — embeddings policy", () => {
+	const tenantId = randomUUID();
+	const authorizedUserId = "embed-user-a";
+	const unauthorizedUserId = "embed-user-b";
+	let visibleDocId: string;
+	const fakeEmbedding = `[${Array(1024).fill(0).join(",")}]`;
+
+	beforeAll(async () => {
+		await withServiceRole(pool, async (client) => {
+			await client.query("INSERT INTO tenants (id, name) VALUES ($1, 'Tenant Embed')", [tenantId]);
+
+			const doc = await client.query(
+				`INSERT INTO documents (tenant_id, source, external_id, title, content)
+				 VALUES ($1, 'github', 'doc-embed', 'Embed Doc', 'content') RETURNING id`,
+				[tenantId],
+			);
+			visibleDocId = doc.rows[0].id;
+
+			await client.query(
+				`INSERT INTO embeddings (document_id, tenant_id, embedding, model)
+				 VALUES ($1, $2, $3, 'test-model')`,
+				[visibleDocId, tenantId, fakeEmbedding],
+			);
+
+			await client.query(
+				`INSERT INTO acl_entries (tenant_id, document_id, principal_type, principal_id)
+				 VALUES ($1, $2, 'user', $3)`,
+				[tenantId, visibleDocId, authorizedUserId],
+			);
+		});
+	});
+
+	afterAll(async () => {
+		await withServiceRole(pool, async (client) => {
+			await client.query("DELETE FROM tenants WHERE id = $1", [tenantId]);
+		});
+	});
+
+	it("returns the embedding to a user with an ACL entry for its document", async () => {
+		const rows = await withUserContext(pool, { tenantId, userId: authorizedUserId }, (client) =>
+			client.query("SELECT document_id FROM embeddings").then((r) => r.rows),
+		);
+		expect(rows.map((r) => r.document_id)).toEqual([visibleDocId]);
+	});
+
+	it("hides the embedding from a user with no ACL entry", async () => {
+		const rows = await withUserContext(pool, { tenantId, userId: unauthorizedUserId }, (client) =>
+			client.query("SELECT document_id FROM embeddings").then((r) => r.rows),
+		);
+		expect(rows).toHaveLength(0);
+	});
+});
+
+describe("withUserContext input validation", () => {
+	it("rejects an empty userId", async () => {
+		await expect(
+			withUserContext(pool, { tenantId: randomUUID(), userId: "" }, (client) => client.query("SELECT 1")),
+		).rejects.toThrow(/non-empty tenantId and userId/);
+	});
+
+	it("rejects an empty tenantId", async () => {
+		await expect(
+			withUserContext(pool, { tenantId: "", userId: "someone" }, (client) => client.query("SELECT 1")),
+		).rejects.toThrow(/non-empty tenantId and userId/);
+	});
+});
+
+afterAll(async () => {
+	await pool.end();
+});
 ```
 
-- [ ] **Step 4: Run it and confirm it fails**
+- [ ] **Step 5: Run it and confirm it fails**
 
-Before Step 2's migration, this would fail with `role "devquest_app" does not exist`. Since Step 2 already ran, instead verify the test is meaningful by temporarily commenting out the `AND EXISTS (...)` clause in the `documents_tenant_acl` policy (leaving only the tenant check), re-running `npm run migrate down && npm run migrate up` with the weakened policy, and confirming the "hides all documents from a user with no ACL entry" test fails (proves the ACL join is what the test is actually checking, not just the tenant check). Then revert the policy and re-migrate:
+Since the migration from Step 2 already applied, verify the tests are meaningful rather than checking for a bare "role does not exist" failure: temporarily weaken both `documents_tenant_acl` and `embeddings_tenant_acl` by commenting out their `AND EXISTS (...)` clauses (leaving only the tenant + non-empty-user checks), re-run `npm run migrate down && npm run migrate up` with the weakened policies, and confirm the ACL-dependent tests fail — specifically: "hides all documents from a user with no ACL entry", "hides the embedding from a user with no ACL entry", and "a cross-tenant ACL row does not grant access to another tenant's document" (this last one should now *pass* undesirably once the ACL join is gone entirely, which itself demonstrates why the `a.tenant_id = documents.tenant_id` clause matters — note this in your report). Then revert both policies to the exact SQL above and re-migrate:
 
 ```bash
 npm run migrate down
@@ -847,12 +1047,12 @@ npm run migrate up
 npm test
 ```
 
-Expected after revert: PASS — all tests including the 4 new RLS tests.
+Expected after revert: PASS — all tests, including all new RLS/validation tests.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
-git add platform/migrations/1735776060000_row-level-security.js platform/test/db/rls.test.ts
+git add platform/migrations/1735776060000_row-level-security.js platform/test/db/rls.test.ts platform/src/db/client.ts
 git commit -m "platform: row-level security for ACL-enforced document access"
 ```
 
