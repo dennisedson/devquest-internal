@@ -1498,7 +1498,7 @@ jobs:
 
 Do NOT push a branch or open a PR for this. Instead, verify two things locally:
 
-1. **YAML is well-formed** — parse it with Node's `js-yaml` if available, or with Python's `yaml.safe_load` (either is typically available; use whichever is present), and confirm it parses without error and the `jobs.test.steps` list has 8 entries.
+1. **YAML is well-formed** — parse it with Node's `js-yaml` if available, or with Python's `yaml.safe_load` (either is typically available; use whichever is present), and confirm it parses without error and the `jobs.test.steps` list has 7 entries (2 `uses:` + 5 `run:`).
 2. **Every `run:` command in the workflow actually works**, run from `platform/` with the same env vars the workflow sets (`DATABASE_URL`, `WORKOS_API_KEY=sk_test_ci`, `WORKOS_CLIENT_ID=client_test_ci`), against the local Postgres from earlier tasks:
 
 ```bash
