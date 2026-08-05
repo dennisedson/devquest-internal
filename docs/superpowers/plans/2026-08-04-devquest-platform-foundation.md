@@ -666,7 +666,9 @@ git commit -m "platform: initial Postgres schema (tenants, documents, embeddings
 
 ### Task 6: Row-level security — the ACL enforcement mechanism
 
-> **Revised after review.** An independent adversarial review of the first version of this task found two Critical defects in the SQL below (not in any implementer's work — in this plan's own original migration text): the ACL `EXISTS` check never verified that the ACL grant itself belonged to the same tenant as the document (a cross-tenant privilege-escalation path), and `acl_entries`/`tenants` had no RLS policy of their own (a silent cross-tenant metadata leak). Both are fixed in the migration below. Three further hardening items from that review are also folded in: an empty-string `principal_id`/`current_user_id` can no longer act as a wildcard match, `withUserContext` now rejects empty `tenantId`/`userId` before ever reaching Postgres, and the `embeddings` policy now has real positive/negative test coverage (previously only `documents` was tested).
+> **Revised after review (round 1).** An independent adversarial review of the first version of this task found two Critical defects in the SQL below (not in any implementer's work — in this plan's own original migration text): the ACL `EXISTS` check never verified that the ACL grant itself belonged to the same tenant as the document (a cross-tenant privilege-escalation path), and `acl_entries`/`tenants` had no RLS policy of their own (a silent cross-tenant metadata leak). Both are fixed in the migration below. Three further hardening items from that review are also folded in: an empty-string `principal_id`/`current_user_id` can no longer act as a wildcard match, `withUserContext` now rejects empty `tenantId`/`userId` before ever reaching Postgres, and the `embeddings` policy now has real positive/negative test coverage (previously only `documents` was tested).
+>
+> **Revised after review (round 2).** The round-1 fix for `documents_tenant_acl` anchored its ACL check to `documents.tenant_id` — the authoritative column — but the round-1 fix for `embeddings_tenant_acl` anchored to `embeddings.tenant_id`, a denormalized copy with no schema constraint tying it to the document's real tenant. A second independent review reproduced a live leak: an embedding row stamped with the wrong `tenant_id`, paired with a matching mis-tenanted ACL row, granted a cross-tenant read of that embedding vector (though not the document's own text, which `documents_tenant_acl` still protected). Fixed below by joining through `documents` in the `embeddings_tenant_acl` `EXISTS` clause, so the check is anchored to the document's authoritative tenant rather than trusting `embeddings.tenant_id` on its own. A regression test for this specific mis-tenanted-embedding scenario is included.
 
 **Files:**
 - Create: `platform/migrations/1735776060000_row-level-security.js`
@@ -739,9 +741,10 @@ export const up = (pgm) => {
 				tenant_id = current_setting('app.current_tenant_id', true)::uuid
 				AND current_setting('app.current_user_id', true) <> ''
 				AND EXISTS (
-					SELECT 1 FROM acl_entries a
-					WHERE a.document_id = embeddings.document_id
-						AND a.tenant_id = embeddings.tenant_id
+					SELECT 1 FROM documents d
+					JOIN acl_entries a ON a.document_id = d.id AND a.tenant_id = d.tenant_id
+					WHERE d.id = embeddings.document_id
+						AND d.tenant_id = embeddings.tenant_id
 						AND a.principal_type = 'user'
 						AND a.principal_id = current_setting('app.current_user_id', true)
 				)
@@ -774,7 +777,7 @@ export const down = (pgm) => {
 	pgm.sql(`ALTER TABLE embeddings DISABLE ROW LEVEL SECURITY;`);
 	pgm.sql(`DROP POLICY IF EXISTS documents_tenant_acl ON documents;`);
 	pgm.sql(`ALTER TABLE documents DISABLE ROW LEVEL SECURITY;`);
-	pgm.dropConstraint("acl_entries", "acl_entries_principal_id_not_empty");
+	pgm.dropConstraint("acl_entries", "acl_entries_principal_id_not_empty", { ifExists: true });
 	pgm.sql(`REVOKE ALL ON documents, embeddings, acl_entries, tenants FROM devquest_app;`);
 	pgm.sql(`REVOKE ALL ON documents, embeddings, acl_entries, tenants FROM devquest_service;`);
 };
@@ -1013,6 +1016,60 @@ describe("row-level security — embeddings policy", () => {
 	it("hides the embedding from a user with no ACL entry", async () => {
 		const rows = await withUserContext(pool, { tenantId, userId: unauthorizedUserId }, (client) =>
 			client.query("SELECT document_id FROM embeddings").then((r) => r.rows),
+		);
+		expect(rows).toHaveLength(0);
+	});
+});
+
+describe("row-level security — embeddings denormalized-tenant regression", () => {
+	const realTenantId = randomUUID();
+	const mismatchedTenantId = randomUUID();
+	const mallory = "mallory-embed";
+	let docId: string;
+	const fakeEmbedding = `[${Array(1024).fill(0).join(",")}]`;
+
+	beforeAll(async () => {
+		await withServiceRole(pool, async (client) => {
+			await client.query("INSERT INTO tenants (id, name) VALUES ($1, 'Real Tenant'), ($2, 'Mismatched Tenant')", [
+				realTenantId,
+				mismatchedTenantId,
+			]);
+
+			const doc = await client.query(
+				`INSERT INTO documents (tenant_id, source, external_id, title, content)
+				 VALUES ($1, 'github', 'doc-mismatch', 'Mismatch Doc', 'content') RETURNING id`,
+				[realTenantId],
+			);
+			docId = doc.rows[0].id;
+
+			// Simulates a connector bug: the embedding row is stamped with the
+			// wrong tenant_id (mismatchedTenantId), disagreeing with the
+			// document's real tenant (realTenantId). Regression coverage for
+			// the leak the fix-round-1 re-review found: the policy must not
+			// trust embeddings.tenant_id on its own.
+			await client.query(
+				`INSERT INTO embeddings (document_id, tenant_id, embedding, model)
+				 VALUES ($1, $2, $3, 'test-model')`,
+				[docId, mismatchedTenantId, fakeEmbedding],
+			);
+
+			await client.query(
+				`INSERT INTO acl_entries (tenant_id, document_id, principal_type, principal_id)
+				 VALUES ($1, $2, 'user', $3)`,
+				[mismatchedTenantId, docId, mallory],
+			);
+		});
+	});
+
+	afterAll(async () => {
+		await withServiceRole(pool, async (client) => {
+			await client.query("DELETE FROM tenants WHERE id IN ($1, $2)", [realTenantId, mismatchedTenantId]);
+		});
+	});
+
+	it("denies the embedding when its tenant_id disagrees with its document's real tenant", async () => {
+		const rows = await withUserContext(pool, { tenantId: mismatchedTenantId, userId: mallory }, (client) =>
+			client.query("SELECT document_id FROM embeddings WHERE document_id = $1", [docId]).then((r) => r.rows),
 		);
 		expect(rows).toHaveLength(0);
 	});
