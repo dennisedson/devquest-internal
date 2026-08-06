@@ -12,13 +12,15 @@
 		"check": "tsc --noEmit -p tsconfig.json",
 		"test": "vitest run",
 		"test:watch": "vitest",
-		"migrate": "node-pg-migrate"
+		"migrate": "node-pg-migrate",
+		"cli": "tsx src/cli.ts"
 	},
 	"devDependencies": {
 		"@types/js-yaml": "^4.0.9",
 		"@types/node": "^22.9.0",
 		"@types/pg": "^8.20.4",
 		"node-pg-migrate": "^7.9.1",
+		"tsx": "^4.23.9",
 		"typescript": "^5.8.0",
 		"vitest": "^2.1.9"
 	},
