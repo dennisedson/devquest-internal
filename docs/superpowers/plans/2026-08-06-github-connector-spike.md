@@ -1261,7 +1261,7 @@ git commit -m "platform: e2e regression test proving sync->ACL->query is permiss
 
 The final whole-branch review confirmed the core proof holds (RLS-enforced, ACL-filtered search over real synced content, `withUserContext`/`withServiceRole` intact everywhere), but found 4 Important issues, all with concrete reproductions. User confirmed: fix all 4, including real revocation semantics for #4.
 
-- [ ] **Fix 1: `parseAclFixture` shape validation**
+- [x] **Fix 1: `parseAclFixture` shape validation**
 
 Reviewer proved live: a fixture with `eng: alice` (string instead of array) parses without error, then `for (const user of users)` iterates the *string* and inserts one ACL entry per character. Edit `platform/src/connectors/acl-fixture.ts` — replace `parseAclFixture` with:
 
@@ -1333,7 +1333,7 @@ it("throws when grants is missing", () => {
 
 Run `npm test -- connectors/acl-fixture` — expect all prior tests (7) plus these 2 new ones to pass (9 total).
 
-- [ ] **Fix 2: hoist ACL fixture parsing above the sync write in the CLI**
+- [x] **Fix 2: hoist ACL fixture parsing above the sync write in the CLI**
 
 Reviewer found: `sync --acl <path>` currently calls `syncGithubRepo` (writes documents) BEFORE reading/parsing the ACL file — so a malformed fixture fails *after* content is already committed, contradicting the design spec's "fail fast at load time, before any writes." Edit `platform/src/cli.ts` — replace the `if (command === "sync")` block with:
 
@@ -1372,7 +1372,7 @@ import { parseAclFixture, applyAclFixture, type AclFixture } from "./connectors/
 
 (This also wires in Fix 4's `revoked` field in the log line — see Fix 4 below, implement them together.)
 
-- [ ] **Fix 3: multi-member team test coverage**
+- [x] **Fix 3: multi-member team test coverage**
 
 Reviewer found: every applied fixture in the test suite has exactly one user per team, so nothing distinguishes correct per-user grant fan-out from a "grant everyone everything" bug. Edit `platform/test/connectors/e2e.test.ts` — change the fixture's `eng` team to two members and add a new test. In the `parseAclFixture(...)` call inside `beforeAll`, change:
 
@@ -1401,9 +1401,13 @@ it("carol (second member added to eng) sees the login guide too — proves per-u
 
 Run `npm test -- connectors/e2e` — expect all prior tests (5) plus this new one to pass (6 total).
 
-- [ ] **Fix 4: real revocation — `applyAclFixture` becomes a diff-based reconcile, not append-only**
+- [x] **Fix 4: real revocation — `applyAclFixture` becomes a diff-based reconcile, not append-only**
 
-Reviewer found: re-running sync with a narrower ACL fixture (a grant removed) leaves the old `acl_entries` rows in place — access is never revoked. This must stay idempotent (re-applying the *same* fixture twice must still grant 0 new entries on the second run — Task 4's existing test already asserts this) while also correctly revoking entries that are no longer granted. Edit `platform/src/connectors/acl-fixture.ts` — replace `applyAclFixture` with:
+Reviewer found: re-running sync with a narrower ACL fixture (a grant removed) leaves the old `acl_entries` rows in place — access is never revoked. This must stay idempotent (re-applying the *same* fixture twice must still grant 0 new entries on the second run — Task 4's existing test already asserts this) while also correctly revoking entries that are no longer granted.
+
+> **Corrected during execution.** The code below was originally specified with `repos` sourced only from `grantsByRepo.keys()` (i.e., only repos the *new* fixture's `grants` array mentions). The implementer caught a self-contradiction before finishing: a fixture with `grants: []` produces an empty `grantsByRepo`, so the reconcile loop never visits the previously-granted repo at all — meaning the revocation test this same fix adds (`expect(result.revoked).toBe(1)` after applying `grants: []`) could never pass against the code as originally specified. Verified independently at final re-review by running the original code against live Postgres: it produced `revoked: 0` where the test demands `1`. Fixed by reconciling the union of (repos referenced in the new fixture) ∪ (repos with existing `acl_entries` rows from a prior apply) — shown below, this is what actually shipped. Also adversarially verified at final re-review: tenant-scoped (no cross-tenant leakage), no bleed across repos whose names share a prefix (e.g. `acme/docs` vs `acme/docs-internal`), atomic (a mid-reconcile throw leaves ACL state unchanged), and idempotent (re-applying the same fixture twice still shows `granted: 0` on the second run). One accepted consequence: because a single fixture reconciles against *every* github-sourced repo in the tenant with existing entries (not just the repos it mentions), applying two different fixtures for two different repos in the same tenant means the second apply revokes the first's grants — this is the correct, narrowest semantics that satisfies the `grants: []` revocation requirement, but it means an ACL fixture is the complete ACL state for the tenant, not a per-repo overlay. Worth keeping in mind for a real (non-spike) version of this mechanism.
+
+Edit `platform/src/connectors/acl-fixture.ts` — replace `applyAclFixture` with:
 
 ```typescript
 export async function applyAclFixture(
@@ -1423,7 +1427,26 @@ export async function applyAclFixture(
 			grantsByRepo.set(grant.repo, list);
 		}
 
-		for (const [repo, repoGrants] of grantsByRepo) {
+		// Reconcile every repo that either (a) appears in the new fixture's grants, or
+		// (b) currently has ACL entries from a prior apply — otherwise a repo dropped
+		// entirely from the fixture (e.g. grants: []) would never get its stale grants
+		// revoked, since it would never be visited below. This makes a single fixture
+		// the authoritative ACL state for every github-sourced repo in the tenant, not
+		// just the repos it mentions — a per-repo overlay would need a narrower scope.
+		const repos = new Set<string>(grantsByRepo.keys());
+		const existingRepoRows = await client.query<{ external_id: string }>(
+			`SELECT DISTINCT d.external_id FROM acl_entries a
+			 JOIN documents d ON d.id = a.document_id AND d.tenant_id = a.tenant_id
+			 WHERE a.tenant_id = $1 AND a.principal_type = 'user' AND d.source = 'github'`,
+			[tenantId],
+		);
+		for (const row of existingRepoRows.rows) {
+			const separatorIndex = row.external_id.indexOf(":");
+			if (separatorIndex > -1) repos.add(row.external_id.slice(0, separatorIndex));
+		}
+
+		for (const repo of repos) {
+			const repoGrants = grantsByRepo.get(repo) ?? [];
 			const prefix = `${repo}:`;
 			const docsResult = await client.query<{ id: string; external_id: string }>(
 				`SELECT id, external_id FROM documents WHERE tenant_id = $1 AND source = 'github' AND external_id LIKE $2`,
@@ -1525,7 +1548,7 @@ This test only removes `alice`'s grant from the `acme/docs` repo scope — since
 
 Run `npm test -- connectors/acl-fixture` — expect the original 7 tests (now 9 after Fix 1) plus this new one to pass (10 total), **and** re-confirm the existing "is idempotent — re-applying the same fixture grants nothing new" test still passes with `result.granted` at `0` (this new reconcile logic must not break that existing guarantee).
 
-- [ ] **Apply and verify all four fixes together**
+- [x] **Apply and verify all four fixes together**
 
 ```bash
 cd platform
@@ -1544,7 +1567,7 @@ npm run cli -- sync --repo octocat/Spoon-Knife --acl fixtures/demo-acl.yaml
 
 Expected: `Synced 1 documents from octocat/Spoon-Knife` then `Granted 0 new ACL entries, revoked 0 stale entries` (re-running against already-synced, already-granted state — 0 and 0 is the correct idempotent result, not a bug).
 
-- [ ] **Commit**
+- [x] **Commit**
 
 ```bash
 git add platform/src/connectors/acl-fixture.ts platform/src/cli.ts platform/test/connectors/acl-fixture.test.ts platform/test/connectors/e2e.test.ts
