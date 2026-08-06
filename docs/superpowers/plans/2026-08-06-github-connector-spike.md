@@ -13,7 +13,7 @@
 - Node >=22.0.0, npm >=10.9.2. TypeScript strict mode, ESM, imports use explicit `.js` extensions per `nodenext` resolution — matches every existing file in `platform/`.
 - No eslint in this repo. `tsc --noEmit` (`npm run check`) is the lint gate.
 - **All ACL-protected table access (`documents`, `embeddings`, `acl_entries`, `tenants`) must go through `withUserContext` (reads) or `withServiceRole` (writes) — never a raw `pool.query()`.** This is the foundation's core security invariant; every task below follows it.
-- No live network calls in any automated test. GitHub API interaction is tested via a mocked `global.fetch` (helper built in Task 2, reused in Tasks 3 and 7). Live GitHub access only happens in Task 6's manual smoke-test step, against `octocat/Hello-World` (GitHub's own stable public demo repo).
+- No live network calls in any automated test. GitHub API interaction is tested via a mocked `global.fetch` (helper built in Task 2, reused in Tasks 3 and 7). Live GitHub access only happens in Task 6's manual smoke-test step, against `octocat/Spoon-Knife` (GitHub's own stable public demo repo — see the Task 6 revision note for why this replaced the originally-planned `octocat/Hello-World`).
 - Search is Postgres full-text search only (`tsvector`/`ts_rank`) — no embeddings, no Voyage AI, per the spec's explicit scope decision. Don't add a search dependency.
 - Single fixed demo tenant (`DEMO_TENANT_ID` constant, Task 6) for CLI convenience. Automated tests (Tasks 1, 3, 4, 5, 7) each create and clean up their own tenant via `randomUUID()` — never share `DEMO_TENANT_ID`, so a developer's local CLI usage never collides with test runs.
 - New code lives under `platform/src/connectors/`, `platform/src/demo-tenant.ts`, `platform/src/cli.ts`, and one new migration. Don't modify existing foundation files except `platform/package.json`/`package-lock.json` (new dependencies: `js-yaml`, `tsx`).
@@ -933,6 +933,8 @@ git commit -m "platform: full-text search query, RLS-enforced via withUserContex
 
 ### Task 6: CLI wiring + live smoke test
 
+> **Revised during execution.** The plan originally targeted `octocat/Hello-World` for the live smoke test. The implementer correctly stopped and reported BLOCKED rather than guessing: that repo's README file has no `.md` extension (it's literally named `README`, verified live via `curl`), so the existing (already-reviewed, unmodified) `fetchRepoDocs` matching logic from Task 2 — which only matches `README.md` or `docs/**.md` — matches nothing, and the smoke test's actual point (alice sees a result, bob doesn't) never gets demonstrated. Switched to `octocat/Spoon-Knife` — GitHub's other classic, stable public demo repo — which has a proper `README.md` (confirmed live) containing the text "Well hello there!", so the same `hello` search term still works. No code from Tasks 2/3 changed; only the demo repo target.
+
 **Files:**
 - Create: `platform/src/demo-tenant.ts`
 - Create: `platform/src/cli.ts`
@@ -1075,27 +1077,27 @@ teams:
   support: [bob]
 
 grants:
-  - repo: octocat/Hello-World
+  - repo: octocat/Spoon-Knife
     path: "README.md"
     team: eng
 ```
 
 - [ ] **Step 5: Run the live smoke test**
 
-This is the tangible, interactive proof the whole spike exists for. Uses `octocat/Hello-World` — GitHub's own stable, always-public demo repo, so this works without any credentials.
+This is the tangible, interactive proof the whole spike exists for. Uses `octocat/Spoon-Knife` — GitHub's other stable, always-public demo repo, so this works without any credentials.
 
 ```bash
 cd platform
 npm run cli -- setup-demo-tenant
-npm run cli -- sync --repo octocat/Hello-World --acl fixtures/demo-acl.yaml
+npm run cli -- sync --repo octocat/Spoon-Knife --acl fixtures/demo-acl.yaml
 npm run cli -- query --user alice hello
 npm run cli -- query --user bob hello
 ```
 
 Expected:
 - `setup-demo-tenant`: `Demo tenant ready: 00000000-0000-0000-0000-000000000001`
-- `sync`: `Synced 1 documents from octocat/Hello-World` then `Granted 1 new ACL entries` (Hello-World's only markdown file is its README)
-- `query --user alice hello`: one result line showing the README's title and path
+- `sync`: `Synced 1 documents from octocat/Spoon-Knife` then `Granted 1 new ACL entries` (Spoon-Knife's only markdown file is its README, which contains "Well hello there!")
+- `query --user alice hello`: one result line showing the README's title (likely the fallback `README.md`, since the README's heading is `### Well hello there!` — a level-3 heading, which `extractTitle`'s `/^#\s+(.+)$/m` regex correctly does not match, since it requires a line starting with exactly one `#` before the whitespace) and path
 - `query --user bob hello`: `No results.` — bob has no ACL entry, this is the actual point
 
 - [ ] **Step 6: Run `npm run check` to confirm no type errors**
