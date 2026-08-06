@@ -1588,7 +1588,9 @@ git commit -m "chore: add pre-commit typecheck hook for platform/"
 
 ### Task 12: Branch protection on `main`
 
-> **Deferred at execution time.** The user was asked for confirmation per Step 1 and flagged a real sequencing problem: the `test` CI check this rule requires only exists in the feature branch that implements this whole plan — it hasn't reached `main` yet. Turning on branch protection now would block merging *this branch itself* (and anything else) to `main`, since GitHub would wait indefinitely on a required check that can't run until the workflow is already on `main`. User decision: defer this task until after the branch implementing Tasks 1-11 (including Task 10's CI workflow) has merged to `main`. Run Steps 1-3 below as a manual follow-up at that point, not as part of this plan's execution.
+> **Completed as a follow-up, 2026-08-05.** Deferred at execution time (see history below), then completed once the branch implementing Tasks 1-11 was merged to local `main`, local `main` was pushed to `origin/main` (confirming the `test` workflow existed there first — otherwise the same deadlock would have recurred), and branch protection was applied and verified: `gh api repos/dennisedson/devquest-internal/branches/main/protection --jq '.required_status_checks.contexts'` → `["test"]`.
+>
+> **Original deferral reasoning:** The user was asked for confirmation per Step 1 and flagged a real sequencing problem: the `test` CI check this rule requires only existed in the feature branch that implements this whole plan — it hadn't reached `main` yet. Turning on branch protection at that point would have blocked merging *this branch itself* (and anything else) to `main`, since GitHub would wait indefinitely on a required check that couldn't run until the workflow was already on `main`.
 
 **Files:** none (GitHub repository setting, not a file in the repo)
 
@@ -1597,11 +1599,11 @@ git commit -m "chore: add pre-commit typecheck hook for platform/"
 
 This changes a shared GitHub repository setting that affects every future push to `main` — **confirm with the user before running this**, per the standing rule that actions visible to others or affecting shared state need explicit confirmation, even inside an approved plan.
 
-- [ ] **Step 1: Confirm scope with the user**
+- [x] **Step 1: Confirm scope with the user**
 
 State plainly what this does (blocks direct pushes to `main`; requires the `test` CI check to pass before merging) and get explicit go-ahead before running Step 2.
 
-- [ ] **Step 2: Apply branch protection**
+- [x] **Step 2: Apply branch protection**
 
 ```bash
 gh api \
@@ -1623,13 +1625,13 @@ gh api \
 EOF
 ```
 
-- [ ] **Step 3: Verify**
+- [x] **Step 3: Verify**
 
 ```bash
 gh api repos/:owner/:repo/branches/main/protection --jq '.required_status_checks.contexts'
 ```
 
-Expected: `["test"]`.
+Expected: `["test"]`. Confirmed 2026-08-05.
 
 ---
 
