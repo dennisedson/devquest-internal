@@ -38,7 +38,7 @@ describe("connector spike end-to-end: sync -> ACL -> query", () => {
 
 		const fixture = parseAclFixture(`
 teams:
-  eng: [alice]
+  eng: [alice, carol]
   support: [bob]
 
 grants:
@@ -63,6 +63,11 @@ grants:
 
 	it("alice sees the login guide when searching for deploy", async () => {
 		const results = await searchDocs(pool, tenantId, "alice", "deploy");
+		expect(results.map((r) => r.path)).toEqual(["docs/auth/login.md"]);
+	});
+
+	it("carol (second member added to eng) sees the login guide too — proves per-user fan-out, not a blanket grant", async () => {
+		const results = await searchDocs(pool, tenantId, "carol", "deploy");
 		expect(results.map((r) => r.path)).toEqual(["docs/auth/login.md"]);
 	});
 

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { loadEnv } from "./config/env.js";
 import { createPool } from "./db/client.js";
 import { syncGithubRepo } from "./connectors/sync.js";
-import { parseAclFixture, applyAclFixture } from "./connectors/acl-fixture.js";
+import { parseAclFixture, applyAclFixture, type AclFixture } from "./connectors/acl-fixture.js";
 import { searchDocs } from "./connectors/query.js";
 import { DEMO_TENANT_ID, setupDemoTenant } from "./demo-tenant.js";
 
@@ -41,16 +41,20 @@ async function main() {
 			const [owner, repo] = flags.repo.split("/");
 			if (!owner || !repo) throw new Error(`--repo must be in the form owner/name, got "${flags.repo}"`);
 
+			let fixture: AclFixture | undefined;
+			if (flags.acl) {
+				const yamlText = readFileSync(flags.acl, "utf8");
+				fixture = parseAclFixture(yamlText);
+			}
+
 			const result = await syncGithubRepo(pool, DEMO_TENANT_ID, owner, repo, {
 				pathPrefix: flags["path-prefix"],
 			});
 			console.log(`Synced ${result.synced} documents from ${flags.repo}`);
 
-			if (flags.acl) {
-				const yamlText = readFileSync(flags.acl, "utf8");
-				const fixture = parseAclFixture(yamlText);
+			if (fixture) {
 				const aclResult = await applyAclFixture(pool, DEMO_TENANT_ID, fixture);
-				console.log(`Granted ${aclResult.granted} new ACL entries`);
+				console.log(`Granted ${aclResult.granted} new ACL entries, revoked ${aclResult.revoked} stale entries`);
 				for (const warning of aclResult.warnings) console.warn(`Warning: ${warning}`);
 			}
 			return;

@@ -47,6 +47,23 @@ grants:
 `),
 		).toThrow(/unknown team "support"/);
 	});
+
+	it("throws when a team maps to something other than an array of strings", () => {
+		expect(() =>
+			parseAclFixture(`
+teams:
+  eng: alice
+grants:
+  - repo: acme/docs
+    path: "auth/**"
+    team: eng
+`),
+		).toThrow(/must be an array of user id strings/);
+	});
+
+	it("throws when grants is missing", () => {
+		expect(() => parseAclFixture(`teams:\n  eng: [alice]\n`)).toThrow(/'grants' must be an array/);
+	});
 });
 
 describe("applyAclFixture", () => {
@@ -125,5 +142,35 @@ grants:
 			client.query("SELECT id FROM acl_entries WHERE tenant_id = $1", [tenantId]).then((r) => r.rows),
 		);
 		expect(aclRows).toHaveLength(1);
+	});
+
+	it("revokes access when a grant is removed and the fixture is re-applied", async () => {
+		const withGrant = parseAclFixture(`
+teams:
+  eng: [alice]
+grants:
+  - repo: acme/docs
+    path: "auth/**"
+    team: eng
+`);
+		await applyAclFixture(pool, tenantId, withGrant);
+
+		const beforeRevoke = await withServiceRole(pool, (client) =>
+			client.query("SELECT id FROM acl_entries WHERE tenant_id = $1 AND principal_id = 'alice'", [tenantId]).then((r) => r.rows),
+		);
+		expect(beforeRevoke.length).toBeGreaterThan(0);
+
+		const withoutGrant = parseAclFixture(`
+teams:
+  eng: [alice]
+grants: []
+`);
+		const result = await applyAclFixture(pool, tenantId, withoutGrant);
+		expect(result.revoked).toBe(1);
+
+		const afterRevoke = await withServiceRole(pool, (client) =>
+			client.query("SELECT id FROM acl_entries WHERE tenant_id = $1 AND principal_id = 'alice'", [tenantId]).then((r) => r.rows),
+		);
+		expect(afterRevoke).toHaveLength(0);
 	});
 });
