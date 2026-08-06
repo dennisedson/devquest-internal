@@ -1257,6 +1257,302 @@ git commit -m "platform: e2e regression test proving sync->ACL->query is permiss
 
 ---
 
+## Final Review Fixes
+
+The final whole-branch review confirmed the core proof holds (RLS-enforced, ACL-filtered search over real synced content, `withUserContext`/`withServiceRole` intact everywhere), but found 4 Important issues, all with concrete reproductions. User confirmed: fix all 4, including real revocation semantics for #4.
+
+- [ ] **Fix 1: `parseAclFixture` shape validation**
+
+Reviewer proved live: a fixture with `eng: alice` (string instead of array) parses without error, then `for (const user of users)` iterates the *string* and inserts one ACL entry per character. Edit `platform/src/connectors/acl-fixture.ts` — replace `parseAclFixture` with:
+
+```typescript
+export function parseAclFixture(yamlText: string): AclFixture {
+	const parsed = load(yamlText) as unknown;
+
+	if (typeof parsed !== "object" || parsed === null) {
+		throw new Error("ACL fixture must be a YAML object with 'teams' and 'grants' keys");
+	}
+	const { teams, grants } = parsed as { teams?: unknown; grants?: unknown };
+
+	if (typeof teams !== "object" || teams === null || Array.isArray(teams)) {
+		throw new Error("ACL fixture 'teams' must be an object mapping team names to arrays of user ids");
+	}
+	for (const [teamName, users] of Object.entries(teams as Record<string, unknown>)) {
+		if (!Array.isArray(users) || !users.every((u) => typeof u === "string")) {
+			throw new Error(`ACL fixture team "${teamName}" must be an array of user id strings`);
+		}
+	}
+
+	if (!Array.isArray(grants)) {
+		throw new Error("ACL fixture 'grants' must be an array");
+	}
+	for (const [index, grant] of grants.entries()) {
+		if (
+			typeof grant !== "object" ||
+			grant === null ||
+			typeof (grant as Record<string, unknown>).repo !== "string" ||
+			typeof (grant as Record<string, unknown>).path !== "string" ||
+			typeof (grant as Record<string, unknown>).team !== "string"
+		) {
+			throw new Error(`ACL fixture grants[${index}] must have string "repo", "path", and "team" fields`);
+		}
+	}
+
+	const fixture = { teams, grants } as AclFixture;
+
+	for (const grant of fixture.grants) {
+		if (!(grant.team in fixture.teams)) {
+			throw new Error(`ACL fixture references unknown team "${grant.team}" in grant for ${grant.repo}:${grant.path}`);
+		}
+	}
+
+	return fixture;
+}
+```
+
+Add a test to `platform/test/connectors/acl-fixture.test.ts` (in the `describe("parseAclFixture", ...)` block):
+
+```typescript
+it("throws when a team maps to something other than an array of strings", () => {
+	expect(() =>
+		parseAclFixture(`
+teams:
+  eng: alice
+grants:
+  - repo: acme/docs
+    path: "auth/**"
+    team: eng
+`),
+	).toThrow(/must be an array of user id strings/);
+});
+
+it("throws when grants is missing", () => {
+	expect(() => parseAclFixture(`teams:\n  eng: [alice]\n`)).toThrow(/'grants' must be an array/);
+});
+```
+
+Run `npm test -- connectors/acl-fixture` — expect all prior tests (7) plus these 2 new ones to pass (9 total).
+
+- [ ] **Fix 2: hoist ACL fixture parsing above the sync write in the CLI**
+
+Reviewer found: `sync --acl <path>` currently calls `syncGithubRepo` (writes documents) BEFORE reading/parsing the ACL file — so a malformed fixture fails *after* content is already committed, contradicting the design spec's "fail fast at load time, before any writes." Edit `platform/src/cli.ts` — replace the `if (command === "sync")` block with:
+
+```typescript
+if (command === "sync") {
+	const { flags } = parseArgs(rest);
+	if (!flags.repo) throw new Error("sync requires --repo <owner/name>");
+	const [owner, repo] = flags.repo.split("/");
+	if (!owner || !repo) throw new Error(`--repo must be in the form owner/name, got "${flags.repo}"`);
+
+	let fixture: AclFixture | undefined;
+	if (flags.acl) {
+		const yamlText = readFileSync(flags.acl, "utf8");
+		fixture = parseAclFixture(yamlText);
+	}
+
+	const result = await syncGithubRepo(pool, DEMO_TENANT_ID, owner, repo, {
+		pathPrefix: flags["path-prefix"],
+	});
+	console.log(`Synced ${result.synced} documents from ${flags.repo}`);
+
+	if (fixture) {
+		const aclResult = await applyAclFixture(pool, DEMO_TENANT_ID, fixture);
+		console.log(`Granted ${aclResult.granted} new ACL entries, revoked ${aclResult.revoked} stale entries`);
+		for (const warning of aclResult.warnings) console.warn(`Warning: ${warning}`);
+	}
+	return;
+}
+```
+
+Add `AclFixture` to the existing `parseAclFixture, applyAclFixture` import line at the top of `cli.ts`:
+
+```typescript
+import { parseAclFixture, applyAclFixture, type AclFixture } from "./connectors/acl-fixture.js";
+```
+
+(This also wires in Fix 4's `revoked` field in the log line — see Fix 4 below, implement them together.)
+
+- [ ] **Fix 3: multi-member team test coverage**
+
+Reviewer found: every applied fixture in the test suite has exactly one user per team, so nothing distinguishes correct per-user grant fan-out from a "grant everyone everything" bug. Edit `platform/test/connectors/e2e.test.ts` — change the fixture's `eng` team to two members and add a new test. In the `parseAclFixture(...)` call inside `beforeAll`, change:
+
+```yaml
+teams:
+  eng: [alice]
+  support: [bob]
+```
+
+to:
+
+```yaml
+teams:
+  eng: [alice, carol]
+  support: [bob]
+```
+
+Then add this test alongside the existing 5 (order doesn't matter, but place it near "alice sees the login guide..."):
+
+```typescript
+it("carol (second member added to eng) sees the login guide too — proves per-user fan-out, not a blanket grant", async () => {
+	const results = await searchDocs(pool, tenantId, "carol", "deploy");
+	expect(results.map((r) => r.path)).toEqual(["docs/auth/login.md"]);
+});
+```
+
+Run `npm test -- connectors/e2e` — expect all prior tests (5) plus this new one to pass (6 total).
+
+- [ ] **Fix 4: real revocation — `applyAclFixture` becomes a diff-based reconcile, not append-only**
+
+Reviewer found: re-running sync with a narrower ACL fixture (a grant removed) leaves the old `acl_entries` rows in place — access is never revoked. This must stay idempotent (re-applying the *same* fixture twice must still grant 0 new entries on the second run — Task 4's existing test already asserts this) while also correctly revoking entries that are no longer granted. Edit `platform/src/connectors/acl-fixture.ts` — replace `applyAclFixture` with:
+
+```typescript
+export async function applyAclFixture(
+	pool: Pool,
+	tenantId: string,
+	fixture: AclFixture,
+): Promise<{ granted: number; revoked: number; warnings: string[] }> {
+	const warnings: string[] = [];
+	let granted = 0;
+	let revoked = 0;
+
+	await withServiceRole(pool, async (client) => {
+		const grantsByRepo = new Map<string, AclGrant[]>();
+		for (const grant of fixture.grants) {
+			const list = grantsByRepo.get(grant.repo) ?? [];
+			list.push(grant);
+			grantsByRepo.set(grant.repo, list);
+		}
+
+		for (const [repo, repoGrants] of grantsByRepo) {
+			const prefix = `${repo}:`;
+			const docsResult = await client.query<{ id: string; external_id: string }>(
+				`SELECT id, external_id FROM documents WHERE tenant_id = $1 AND source = 'github' AND external_id LIKE $2`,
+				[tenantId, `${prefix}%`],
+			);
+
+			const desired = new Set<string>();
+			for (const grant of repoGrants) {
+				const matchedDocs = docsResult.rows.filter((row) =>
+					matchesGlob(grant.path, row.external_id.slice(prefix.length)),
+				);
+				if (matchedDocs.length === 0) {
+					warnings.push(`Grant for ${grant.repo}:${grant.path} (team "${grant.team}") matched no synced documents`);
+					continue;
+				}
+				const users = fixture.teams[grant.team];
+				for (const doc of matchedDocs) {
+					for (const user of users) {
+						desired.add(`${doc.id}:${user}`);
+					}
+				}
+			}
+
+			const existingResult = await client.query<{ document_id: string; principal_id: string }>(
+				`SELECT document_id, principal_id FROM acl_entries
+				 WHERE tenant_id = $1 AND principal_type = 'user'
+				   AND document_id IN (SELECT id FROM documents WHERE tenant_id = $1 AND source = 'github' AND external_id LIKE $2)`,
+				[tenantId, `${prefix}%`],
+			);
+			const existing = new Set(existingResult.rows.map((row) => `${row.document_id}:${row.principal_id}`));
+
+			for (const key of existing) {
+				if (!desired.has(key)) {
+					const documentId = key.slice(0, 36);
+					const principalId = key.slice(37);
+					await client.query(
+						`DELETE FROM acl_entries WHERE tenant_id = $1 AND document_id = $2 AND principal_type = 'user' AND principal_id = $3`,
+						[tenantId, documentId, principalId],
+					);
+					revoked++;
+				}
+			}
+
+			for (const key of desired) {
+				if (!existing.has(key)) {
+					const documentId = key.slice(0, 36);
+					const principalId = key.slice(37);
+					await client.query(
+						`INSERT INTO acl_entries (tenant_id, document_id, principal_type, principal_id) VALUES ($1, $2, 'user', $3)`,
+						[tenantId, documentId, principalId],
+					);
+					granted++;
+				}
+			}
+		}
+	});
+
+	return { granted, revoked, warnings };
+}
+```
+
+Note: `key.slice(0, 36)`/`key.slice(37)` split on the document UUID's fixed 36-character length rather than `split(":")`, so a username could theoretically contain a colon without breaking the split (document UUIDs never contain colons; this is more robust than a naive split).
+
+Add a regression test to `platform/test/connectors/acl-fixture.test.ts`, in the `describe("applyAclFixture", ...)` block, after the existing "is idempotent" test:
+
+```typescript
+it("revokes access when a grant is removed and the fixture is re-applied", async () => {
+	const withGrant = parseAclFixture(`
+teams:
+  eng: [alice]
+grants:
+  - repo: acme/docs
+    path: "auth/**"
+    team: eng
+`);
+	await applyAclFixture(pool, tenantId, withGrant);
+
+	const beforeRevoke = await withServiceRole(pool, (client) =>
+		client.query("SELECT id FROM acl_entries WHERE tenant_id = $1 AND principal_id = 'alice'", [tenantId]).then((r) => r.rows),
+	);
+	expect(beforeRevoke.length).toBeGreaterThan(0);
+
+	const withoutGrant = parseAclFixture(`
+teams:
+  eng: [alice]
+grants: []
+`);
+	const result = await applyAclFixture(pool, tenantId, withoutGrant);
+	expect(result.revoked).toBe(1);
+
+	const afterRevoke = await withServiceRole(pool, (client) =>
+		client.query("SELECT id FROM acl_entries WHERE tenant_id = $1 AND principal_id = 'alice'", [tenantId]).then((r) => r.rows),
+	);
+	expect(afterRevoke).toHaveLength(0);
+});
+```
+
+This test only removes `alice`'s grant from the `acme/docs` repo scope — since it runs after the existing tests in the same `describe` block (which grant `alice` access to `auth/login.md` and leave `nonexistent/**` ungranted), it directly exercises revocation without needing a fresh tenant. Note this test relies on the `describe("applyAclFixture", ...)` block's existing `beforeAll`-seeded `tenantId`/`pool` — read the existing test file to confirm those variable names before writing this test literally, adjusting only if the actual names differ.
+
+Run `npm test -- connectors/acl-fixture` — expect the original 7 tests (now 9 after Fix 1) plus this new one to pass (10 total), **and** re-confirm the existing "is idempotent — re-applying the same fixture grants nothing new" test still passes with `result.granted` at `0` (this new reconcile logic must not break that existing guarantee).
+
+- [ ] **Apply and verify all four fixes together**
+
+```bash
+cd platform
+npm run migrate up  # no-op, no schema change in this fix wave, just confirming nothing pending
+npm test
+npm run check
+```
+
+Expected: full suite passes (46 tests: the prior 44, plus 2 new in Fix 1, minus none, plus 1 new in Fix 3, plus 1 new in Fix 4 = 44 + 2 + 1 + 1 = 48 — count precisely from your actual test run rather than trusting this arithmetic, and report the real number). Typecheck clean.
+
+Also re-run the live smoke test once more end-to-end to confirm the CLI still works with the new revoked-count log line:
+
+```bash
+npm run cli -- sync --repo octocat/Spoon-Knife --acl fixtures/demo-acl.yaml
+```
+
+Expected: `Synced 1 documents from octocat/Spoon-Knife` then `Granted 0 new ACL entries, revoked 0 stale entries` (re-running against already-synced, already-granted state — 0 and 0 is the correct idempotent result, not a bug).
+
+- [ ] **Commit**
+
+```bash
+git add platform/src/connectors/acl-fixture.ts platform/src/cli.ts platform/test/connectors/acl-fixture.test.ts platform/test/connectors/e2e.test.ts
+git commit -m "platform: validate ACL fixture shape, fix write ordering, add multi-user + revocation coverage"
+```
+
+---
+
 ## Self-Review Notes
 
 - **Spec coverage:** GitHub connector (Task 2), sync writing into the existing schema (Task 3), YAML ACL fixture with both documented error paths — unknown team fails fast, zero-match warns (Task 4), full-text search under RLS (Tasks 1, 5), CLI tying it together with a live, tangible smoke test (Task 6), automated end-to-end regression proof (Task 7). All six "simplifications, and what real requires later" table rows from the spec are deliberately *not* built here — that's the point of the table, not a gap in this plan.
