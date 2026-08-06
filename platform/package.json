@@ -15,6 +15,7 @@
 		"migrate": "node-pg-migrate"
 	},
 	"devDependencies": {
+		"@types/js-yaml": "^4.0.9",
 		"@types/node": "^22.9.0",
 		"@types/pg": "^8.20.4",
 		"node-pg-migrate": "^7.9.1",
@@ -24,6 +25,7 @@
 	"dependencies": {
 		"@workos-inc/node": "^7.82.0",
 		"dotenv": "^16.6.1",
+		"js-yaml": "^4.3.1",
 		"pg": "^8.22.0",
 		"pg-boss": "^10.4.2"
 	}
