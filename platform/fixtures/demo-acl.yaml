@@ -1,0 +1,8 @@
+teams:
+  eng: [alice]
+  support: [bob]
+
+grants:
+  - repo: octocat/Spoon-Knife
+    path: "README.md"
+    team: eng
